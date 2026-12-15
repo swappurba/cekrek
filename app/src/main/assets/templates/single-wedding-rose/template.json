@@ -1,0 +1,18 @@
+{
+  "id": "single-wedding-rose",
+  "name": "Elegan Mawar",
+  "orientation": "PORTRAIT",
+  "canvas": {
+    "width": 1200,
+    "height": 1800
+  },
+  "overlay": "overlay.png",
+  "slots": [
+    {
+      "x": 110,
+      "y": 150,
+      "width": 980,
+      "height": 1340
+    }
+  ]
+}

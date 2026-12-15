@@ -1,0 +1,15 @@
+{
+  "id": "strip-pastel-3",
+  "name": "Pastel Peach 3 Foto",
+  "orientation": "PORTRAIT",
+  "canvas": {
+    "width": 1200,
+    "height": 1800
+  },
+  "overlay": "overlay.png",
+  "slots": [
+    { "x": 110, "y": 120, "width": 980, "height": 480 },
+    { "x": 110, "y": 650, "width": 980, "height": 480 },
+    { "x": 110, "y": 1180, "width": 980, "height": 480 }
+  ]
+}

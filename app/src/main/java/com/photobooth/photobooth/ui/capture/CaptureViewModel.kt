@@ -1,0 +1,258 @@
+package com.photobooth.photobooth.ui.capture
+
+import androidx.annotation.StringRes
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import com.photobooth.photobooth.R
+import com.photobooth.photobooth.camera.CameraBindState
+import com.photobooth.photobooth.camera.CameraController
+import com.photobooth.photobooth.data.settings.PhotoboothSettings
+import com.photobooth.photobooth.data.settings.SettingsRepository
+import com.photobooth.photobooth.util.SessionStorageHelper
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import java.io.File
+
+enum class CapturePhase {
+    PREPARING_CAMERA,
+    COUNTDOWN,
+    FLASHING,
+    CAPTURING,
+    BETWEEN_SHOTS,
+    ERROR
+}
+
+data class CaptureUiState(
+    val phase: CapturePhase = CapturePhase.PREPARING_CAMERA,
+    val countdownValue: Int? = null,
+    val currentPhotoIndex: Int = 1,
+    val totalPhotos: Int = 1,
+    val displayPhotoNumber: Int = 1,
+    val displayTotalPhotos: Int = 1,
+    val isFlashing: Boolean = false,
+    val settings: PhotoboothSettings = PhotoboothSettings(),
+    @StringRes val errorTitleRes: Int? = null,
+    @StringRes val errorMessageRes: Int? = null
+)
+
+sealed interface CaptureEvent {
+    data class PhotosCaptured(val photoPaths: List<String>) : CaptureEvent
+}
+
+class CaptureViewModel(
+    private val totalShotsToCapture: Int,
+    private val displayStartNumber: Int,
+    private val displayTotalCount: Int,
+    private val interShotDelayMs: Long,
+    private val countdownEveryShot: Boolean,
+    private val cameraController: CameraController,
+    private val settingsRepository: SettingsRepository,
+    private val storageHelper: SessionStorageHelper
+) : ViewModel() {
+
+    private val _uiState = MutableStateFlow(
+        CaptureUiState(
+            totalPhotos = totalShotsToCapture,
+            displayPhotoNumber = displayStartNumber,
+            displayTotalPhotos = displayTotalCount
+        )
+    )
+    val uiState: StateFlow<CaptureUiState> = _uiState.asStateFlow()
+
+    private val _events = MutableSharedFlow<CaptureEvent>(extraBufferCapacity = 1)
+    val events: SharedFlow<CaptureEvent> = _events.asSharedFlow()
+
+    private var sequenceJob: Job? = null
+    private var hasStartedForCurrentBind = false
+    private val capturedFiles = mutableListOf<File>()
+
+    init {
+        viewModelScope.launch {
+            val loadedSettings = settingsRepository.settings.first()
+            _uiState.update { it.copy(settings = loadedSettings) }
+        }
+
+        viewModelScope.launch {
+            cameraController.bindState.collect { bindState ->
+                when (bindState) {
+                    CameraBindState.Idle,
+                    CameraBindState.Binding -> {
+                        hasStartedForCurrentBind = false
+                        _uiState.update {
+                            it.copy(
+                                phase = CapturePhase.PREPARING_CAMERA,
+                                countdownValue = null,
+                                isFlashing = false,
+                                errorTitleRes = null,
+                                errorMessageRes = null
+                            )
+                        }
+                    }
+
+                    CameraBindState.Ready -> {
+                        if (!hasStartedForCurrentBind) {
+                            hasStartedForCurrentBind = true
+                            startCaptureSequence()
+                        }
+                    }
+
+                    is CameraBindState.Error -> {
+                        sequenceJob?.cancel()
+                        hasStartedForCurrentBind = false
+                        _uiState.update {
+                            it.copy(
+                                phase = CapturePhase.ERROR,
+                                countdownValue = null,
+                                isFlashing = false,
+                                errorTitleRes = R.string.capture_camera_error_title,
+                                errorMessageRes = if (bindState.isExternalCameraError) {
+                                    R.string.capture_external_camera_error_message
+                                } else {
+                                    R.string.capture_camera_error_message
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    fun retrySequence() {
+        hasStartedForCurrentBind = false
+        if (cameraController.bindState.value == CameraBindState.Ready) {
+            hasStartedForCurrentBind = true
+            startCaptureSequence()
+        }
+    }
+
+    private fun startCaptureSequence() {
+        sequenceJob?.cancel()
+        capturedFiles.forEach { it.delete() }
+        capturedFiles.clear()
+
+        sequenceJob = viewModelScope.launch {
+            val currentSettings = settingsRepository.settings.first()
+            _uiState.update { it.copy(settings = currentSettings) }
+
+            // Brief pause so live preview is visible before the first countdown begins.
+            delay(350)
+
+            for (shotIndex in 1..totalShotsToCapture) {
+                val displayNum = if (totalShotsToCapture == 1) {
+                    displayStartNumber
+                } else {
+                    shotIndex
+                }
+
+                _uiState.update {
+                    it.copy(
+                        currentPhotoIndex = shotIndex,
+                        displayPhotoNumber = displayNum,
+                        errorTitleRes = null,
+                        errorMessageRes = null
+                    )
+                }
+
+                // GIF bursts run the full countdown only before the first frame, then capture rapidly.
+                if (shotIndex == 1 || countdownEveryShot) {
+                    for (sec in currentSettings.countdownSeconds downTo 1) {
+                        _uiState.update {
+                            it.copy(
+                                phase = CapturePhase.COUNTDOWN,
+                                countdownValue = sec
+                            )
+                        }
+                        delay(1000)
+                    }
+                }
+
+                // White flash effect for 150 ms per SPEC.md before shutter capture.
+                _uiState.update {
+                    it.copy(
+                        phase = CapturePhase.FLASHING,
+                        countdownValue = null,
+                        isFlashing = true
+                    )
+                }
+                delay(FLASH_DURATION_MS)
+                _uiState.update {
+                    it.copy(
+                        phase = CapturePhase.CAPTURING,
+                        isFlashing = false
+                    )
+                }
+
+                val tempCaptureFile = storageHelper.createTempCaptureFile()
+                val captureResult = cameraController.takePhoto(tempCaptureFile)
+                val capturedFile = captureResult.getOrElse {
+                    tempCaptureFile.delete()
+                    capturedFiles.forEach { file -> file.delete() }
+                    capturedFiles.clear()
+                    _uiState.update {
+                        it.copy(
+                            phase = CapturePhase.ERROR,
+                            errorTitleRes = R.string.capture_camera_error_title,
+                            errorMessageRes = R.string.capture_capture_error_message
+                        )
+                    }
+                    return@launch
+                }
+                capturedFiles.add(capturedFile)
+
+                if (shotIndex < totalShotsToCapture) {
+                    _uiState.update { it.copy(phase = CapturePhase.BETWEEN_SHOTS) }
+                    delay(interShotDelayMs)
+                }
+            }
+
+            _events.emit(
+                CaptureEvent.PhotosCaptured(capturedFiles.map { it.absolutePath })
+            )
+        }
+    }
+
+    override fun onCleared() {
+        sequenceJob?.cancel()
+        super.onCleared()
+    }
+
+    class Factory(
+        private val totalShotsToCapture: Int,
+        private val displayStartNumber: Int,
+        private val displayTotalCount: Int,
+        private val interShotDelayMs: Long,
+        private val countdownEveryShot: Boolean,
+        private val cameraController: CameraController,
+        private val settingsRepository: SettingsRepository,
+        private val storageHelper: SessionStorageHelper
+    ) : ViewModelProvider.Factory {
+        @Suppress("UNCHECKED_CAST")
+        override fun <T : ViewModel> create(modelClass: Class<T>): T {
+            return CaptureViewModel(
+                totalShotsToCapture = totalShotsToCapture,
+                displayStartNumber = displayStartNumber,
+                displayTotalCount = displayTotalCount,
+                interShotDelayMs = interShotDelayMs,
+                countdownEveryShot = countdownEveryShot,
+                cameraController = cameraController,
+                settingsRepository = settingsRepository,
+                storageHelper = storageHelper
+            ) as T
+        }
+    }
+
+    private companion object {
+        const val FLASH_DURATION_MS = 150L
+    }
+}

@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Kebijakan Privasi (Privacy Policy) — Cekrek</title>
+  <style>
+    :root {
+      --paper: #f7f6f2;
+      --card: #ffffff;
+      --soft: #eeece5;
+      --border: #e2dfd6;
+      --navy: #141d3d;
+      --coral: #f45b3e;
+      --slate: #60667a;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background-color: var(--paper);
+      color: var(--navy);
+      line-height: 1.65;
+    }
+
+    .container {
+      max-width: 860px;
+      margin: 0 auto;
+      padding: 36px 20px 64px;
+    }
+
+    .back-link {
+      display: inline-block;
+      margin-bottom: 18px;
+      color: var(--coral);
+      font-weight: 700;
+      text-decoration: none;
+    }
+
+    .doc-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 24px;
+      padding: 36px 32px;
+      box-shadow: 0 6px 24px rgba(20, 29, 61, 0.04);
+    }
+
+    h1 {
+      font-size: 1.9rem;
+      margin-bottom: 6px;
+      color: var(--navy);
+    }
+
+    .meta {
+      color: var(--slate);
+      font-size: 0.92rem;
+      margin-bottom: 24px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    h2 {
+      font-size: 1.15rem;
+      margin-top: 24px;
+      margin-bottom: 8px;
+      color: var(--navy);
+    }
+
+    p, li {
+      color: var(--slate);
+      font-size: 0.98rem;
+      margin-bottom: 10px;
+    }
+
+    ul {
+      padding-left: 20px;
+      margin-bottom: 12px;
+    }
+
+    .callout {
+      background: var(--soft);
+      border-radius: 14px;
+      padding: 16px 18px;
+      margin: 18px 0;
+      color: var(--navy);
+      font-size: 0.95rem;
+    }
+
+    hr {
+      border: none;
+      border-top: 1px solid var(--border);
+      margin: 32px 0;
+    }
+
+    code {
+      background: var(--soft);
+      padding: 2px 6px;
+      border-radius: 6px;
+      font-size: 0.9em;
+      color: var(--navy);
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <a class="back-link" href="index.html">&larr; Kembali ke Beranda Cekrek</a>
+
+    <main class="doc-card">
+      <h1>Kebijakan Privasi — Cekrek</h1>
+      <p class="meta">
+        Aplikasi: <strong>Cekrek</strong> (<code>com.photobooth.app</code>) &middot;
+        Berlaku sejak: 15 Desember 2026 &middot;
+        Kontak: <a href="mailto:salomowawahiyang@gmail.com">salomowawahiyang@gmail.com</a>
+      </p>
+
+      <div class="callout">
+        <strong>Ringkasan Singkat:</strong> Cekrek memproses seluruh foto langsung di perangkat Anda.
+        Aplikasi tidak memiliki server pengumpul data pribadi, tidak menayangkan iklan, dan tidak menjual data pengguna.
+        Integrasi Google Drive bersifat opsional dan hanya aktif atas persetujuan administrator booth.
+      </div>
+
+      <h2>1. Data &amp; Izin Perangkat yang Digunakan</h2>
+      <ul>
+        <li>
+          <strong>Kamera (<code>CAMERA</code>) &amp; Perangkat USB (OTG):</strong>
+          Digunakan semata-mata untuk menampilkan pratinjau langsung dan mengambil foto/GIF saat sesi photobooth berlangsung.
+        </li>
+        <li>
+          <strong>Penyimpanan Lokal / Galeri:</strong>
+          Foto mentah (RAW), hasil template JPEG, animasi GIF, dan template custom yang diimpor disimpan secara lokal di perangkat (termasuk folder publik <code>Pictures</code> yang dipilih admin).
+        </li>
+        <li>
+          <strong>Jaringan Lokal / Wi-Fi (<code>INTERNET</code>, <code>ACCESS_NETWORK_STATE</code>):</strong>
+          Digunakan untuk fitur <em>QR Unduh</em> melalui server HTTP lokal sementara serta untuk mengunggah foto ke Google Drive apabila diaktifkan.
+        </li>
+      </ul>
+
+      <h2>2. Penggunaan Google Sign-In &amp; Google Drive API</h2>
+      <p>
+        Administrator acara dapat menghubungkan akun Google secara opsional di <strong>Menu Admin &rarr; Output</strong>
+        untuk mengaktifkan fitur <em>Auto Upload Google Drive</em>.
+      </p>
+      <ul>
+        <li>
+          Aplikasi hanya meminta alamat email akun terhubung dan izin terbatas
+          <code>https://www.googleapis.com/auth/drive.file</code>.
+        </li>
+        <li>
+          Izin <code>drive.file</code> hanya memberi akses kepada Cekrek untuk membuat folder tujuan dan mengunggah
+          file foto/GIF hasil sesi photobooth yang dibuat oleh aplikasi ini sendiri. Cekrek <strong>tidak membaca, mengubah, atau menghapus</strong>
+          file pribadi lain di Google Drive Anda.
+        </li>
+        <li>
+          Akses akun dapat diputuskan kapan saja melalui tombol <strong>Putuskan Akun</strong> di Menu Admin aplikasi atau melalui
+          pengaturan izin keamanan Akun Google Anda.
+        </li>
+      </ul>
+
+      <h2>3. Berbagi Data &amp; Penyimpanan Pihak Ketiga</h2>
+      <p>
+        Cekrek tidak membagikan data foto atau informasi akun ke pihak ketiga, pengiklan, atau layanan analitik eksternal.
+        File hanya dibagikan apabila tamu/operator memilih tombol <strong>Bagikan</strong>, mencetak foto, atau mengaktifkan
+        tautan unduhan Google Drive / QR lokal.
+      </p>
+
+      <h2>4. Keamanan &amp; Penghapusan Data</h2>
+      <p>
+        Akses Menu Admin dilindungi PIN terenkripsi hash SHA-256 di perangkat. Seluruh foto lokal dan database sesi
+        dapat dihapus kapan saja dari penyimpanan perangkat atau dengan menghapus aplikasi.
+      </p>
+
+      <h2>5. Kontak</h2>
+      <p>
+        Jika Anda memiliki pertanyaan mengenai kebijakan privasi ini, silakan hubungi:
+        <a href="mailto:salomowawahiyang@gmail.com">salomowawahiyang@gmail.com</a>.
+      </p>
+
+      <hr />
+
+      <h1>Privacy Policy (English Version)</h1>
+      <p class="meta">
+        App: <strong>Cekrek</strong> (<code>com.photobooth.app</code>) &middot; Effective Date: December 15, 2026
+      </p>
+
+      <h2>1. Overview</h2>
+      <p>
+        Cekrek is an offline-first Android photobooth kiosk application. Photos, templates, filters, stickers,
+        and animated GIFs are processed locally on the device. Cekrek does not collect personal analytics,
+        serve third-party advertisements, or sell user data.
+      </p>
+
+      <h2>2. Device Permissions &amp; Data Processed</h2>
+      <ul>
+        <li><strong>Camera &amp; USB Host:</strong> Used strictly to capture guest photos and preview external DSLR/Mirrorless/USB webcams during active booth sessions.</li>
+        <li><strong>Storage / MediaStore:</strong> Used to save captured RAW photos, composed template JPEGs, GIFs, and custom PNG overlays imported by the booth administrator.</li>
+        <li><strong>Network Access:</strong> Used for the temporary local Wi-Fi QR download server and optional Google Drive backup.</li>
+      </ul>
+
+      <h2>3. Google User Data (Google Sign-In &amp; Google Drive API)</h2>
+      <p>
+        When enabled by the administrator in the Admin Output settings, Cekrek uses Google Sign-In with the restricted
+        <code>https://www.googleapis.com/auth/drive.file</code> scope solely to:
+      </p>
+      <ul>
+        <li>Identify the connected Google account email displayed in the Admin panel.</li>
+        <li>Create the configured destination folder in the user's Google Drive and upload photobooth outputs (Template JPEG, GIF, and RAW photos) created by Cekrek.</li>
+        <li>Optionally generate a shareable Drive link for the guest QR download dialog.</li>
+      </ul>
+      <p>
+        Cekrek never accesses unrelated files in your Google Drive, does not transfer Google user data to any external developer server,
+        and never uses Google user data for advertising. You may revoke access at any time in the Admin panel or in your Google Account permissions.
+      </p>
+
+      <h2>4. Contact</h2>
+      <p>
+        For privacy inquiries or data removal assistance, contact:
+        <a href="mailto:salomowawahiyang@gmail.com">salomowawahiyang@gmail.com</a>.
+      </p>
+    </main>
+  </div>
+</body>
+</html>

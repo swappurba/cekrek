@@ -1,0 +1,18 @@
+{
+  "id": "classic-single",
+  "name": "Klasik Tunggal",
+  "orientation": "PORTRAIT",
+  "canvas": {
+    "width": 1200,
+    "height": 1800
+  },
+  "overlay": "overlay.png",
+  "slots": [
+    {
+      "x": 100,
+      "y": 140,
+      "width": 1000,
+      "height": 1380
+    }
+  ]
+}

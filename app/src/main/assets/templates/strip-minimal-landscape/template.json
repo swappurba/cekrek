@@ -1,0 +1,15 @@
+{
+  "id": "strip-minimal-landscape",
+  "name": "Strip Lanskap",
+  "orientation": "LANDSCAPE",
+  "canvas": {
+    "width": 1800,
+    "height": 1200
+  },
+  "overlay": "overlay.png",
+  "slots": [
+    { "x": 90, "y": 140, "width": 510, "height": 820 },
+    { "x": 645, "y": 140, "width": 510, "height": 820 },
+    { "x": 1200, "y": 140, "width": 510, "height": 820 }
+  ]
+}

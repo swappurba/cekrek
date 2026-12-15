@@ -1,0 +1,16 @@
+{
+  "id": "strip-party-4",
+  "name": "Kolase 4 Foto",
+  "orientation": "PORTRAIT",
+  "canvas": {
+    "width": 1200,
+    "height": 1800
+  },
+  "overlay": "overlay.png",
+  "slots": [
+    { "x": 80, "y": 140, "width": 490, "height": 680 },
+    { "x": 630, "y": 140, "width": 490, "height": 680 },
+    { "x": 80, "y": 870, "width": 490, "height": 680 },
+    { "x": 630, "y": 870, "width": 490, "height": 680 }
+  ]
+}

@@ -1,0 +1,223 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Cekrek</string>
+
+    <!-- Layar Home -->
+    <string name="home_title">Cekrek</string>
+    <string name="home_touch_to_start">Sentuh untuk Mulai</string>
+    <string name="home_subtitle">Siap bergaya? Ketuk layar di mana saja</string>
+    <string name="home_storage_full_title">Penyimpanan Hampir Penuh</string>
+    <string name="home_storage_full_message">Sisa ruang penyimpanan kurang dari 100 MB. Sesi baru diblokir sementara. Hubungi operator di menu Admin.</string>
+    <string name="home_ok_button">Mengerti</string>
+
+    <!-- Layar Pilih Mode -->
+    <string name="mode_screen_title">Pilih Mode Foto</string>
+    <string name="mode_single_title">Foto Tunggal</string>
+    <string name="mode_single_desc">1 foto dengan bingkai pilihan</string>
+    <string name="mode_strip_title">Strip</string>
+    <string name="mode_strip_desc">3 atau 4 foto dalam satu lembar</string>
+    <string name="mode_gif_title">GIF</string>
+    <string name="mode_gif_desc">4 frame cepat jadi animasi GIF</string>
+    <string name="mode_back_button">Kembali</string>
+
+    <!-- Layar Pilih Template -->
+    <string name="template_screen_title">Pilih Template</string>
+    <string name="template_slot_count">%1$d Foto</string>
+    <string name="template_orientation_portrait">Potret</string>
+    <string name="template_orientation_landscape">Lanskap</string>
+    <string name="template_empty">Tidak ada template tersedia untuk mode ini.</string>
+    <string name="template_next_button">Lanjut</string>
+    <string name="template_back_button">Kembali</string>
+
+    <!-- Layar Izin Kamera -->
+    <string name="permission_camera_title">Izin Kamera Diperlukan</string>
+    <string name="permission_camera_rationale">Aplikasi Cekrek membutuhkan akses kamera agar Anda dapat mengambil foto.</string>
+    <string name="permission_camera_denied_detail">Izin kamera ditolak. Silakan aktifkan izin kamera di Pengaturan aplikasi untuk melanjutkan.</string>
+    <string name="permission_grant_button">Izinkan Kamera</string>
+    <string name="permission_open_settings_button">Buka Pengaturan</string>
+
+    <!-- Layar Capture -->
+    <string name="capture_get_ready">Bersiap…</string>
+    <string name="capture_smile">Senyum!</string>
+    <string name="capture_photo_progress">Foto %1$d dari %2$d</string>
+    <string name="capture_next_pose">Siapkan pose berikutnya…</string>
+    <string name="capture_processing">Memproses foto Anda…</string>
+    <string name="capture_camera_error_title">Kamera Tidak Dapat Dibuka</string>
+    <string name="capture_camera_error_message">Terjadi kendala saat menyiapkan kamera. Pastikan kamera tidak sedang digunakan aplikasi lain.</string>
+    <string name="capture_external_camera_error_message">Kamera eksternal (Webcam / Capture Card DSLR atau Mirrorless) belum terdeteksi atau izin USB belum diberikan. Sambungkan kabel USB OTG lalu tekan Coba Lagi.</string>
+    <string name="capture_capture_error_message">Gagal mengambil foto. Silakan coba lagi.</string>
+    <string name="capture_compose_error_message">Gagal memproses foto dengan bingkai. Silakan coba lagi.</string>
+    <string name="capture_retry_button">Coba Lagi</string>
+    <string name="capture_back_home_button">Kembali</string>
+
+    <!-- Layar Review -->
+    <string name="review_screen_title">Periksa &amp; Hias Foto</string>
+    <string name="review_photo_label">Foto %1$d</string>
+    <string name="review_gif_frame_label">Frame %1$d</string>
+    <string name="review_retake_single_button">Ulangi Foto</string>
+    <string name="review_retake_all_button">Ulangi</string>
+    <string name="review_continue_button">Lanjut</string>
+    <string name="review_tab_filter">Filter</string>
+    <string name="review_tab_sticker">Stiker</string>
+    <string name="review_filter_none">Normal</string>
+    <string name="review_filter_grayscale">Hitam Putih</string>
+    <string name="review_filter_warm">Hangat</string>
+    <string name="review_filter_cool">Sejuk</string>
+    <string name="review_filter_vintage">Vintage</string>
+    <string name="review_sticker_crown">Mahkota</string>
+    <string name="review_sticker_glasses">Kacamata</string>
+    <string name="review_sticker_heart">Hati</string>
+    <string name="review_sticker_star">Bintang</string>
+    <string name="review_sticker_party_hat">Topi Pesta</string>
+    <string name="review_sticker_clear">Hapus Semua Stiker</string>
+    <string name="review_sticker_drag_hint">Ketuk stiker untuk menambah, lalu geser posisinya pada foto</string>
+
+    <!-- Layar Processing -->
+    <string name="processing_title">Memproses Foto Anda…</string>
+    <string name="processing_subtitle">Mohon tunggu sebentar, kami sedang menggabungkan foto ke bingkai</string>
+    <string name="processing_error_title">Gagal Memproses Foto</string>
+
+    <!-- Layar Result -->
+    <string name="result_preview_description">Hasil foto Cekrek</string>
+    <string name="result_default_thank_you">Terima kasih sudah berfoto bersama kami!</string>
+    <string name="result_save_button">Simpan</string>
+    <string name="result_saving_button">Menyimpan…</string>
+    <string name="result_saved_button">Tersimpan</string>
+    <string name="result_print_button">Cetak</string>
+    <string name="result_qr_button">QR Unduh</string>
+    <string name="result_share_button">Bagikan</string>
+    <string name="result_done_button">Selesai</string>
+    <string name="result_saved_message">Foto berhasil disimpan ke galeri.</string>
+    <string name="result_auto_saved_bundle_message">RAW, Foto Template, &amp; GIF otomatis tersimpan ke galeri.</string>
+    <string name="result_auto_saved_raw_template_message">Foto RAW &amp; Template otomatis tersimpan ke galeri.</string>
+    <string name="result_save_error_message">Gagal menyimpan foto ke galeri. Silakan coba lagi.</string>
+    <string name="result_print_started">Permintaan cetak dikirim ke layanan cetak.</string>
+    <string name="result_print_error_title">Printer Tidak Terhubung</string>
+    <string name="result_print_error_message">Printer belum tersedia atau gagal mencetak. Pastikan printer menyala dan terhubung.</string>
+    <string name="result_share_chooser_title">Bagikan Foto Cekrek</string>
+    <string name="result_share_error_message">Gagal membuka menu bagikan foto.</string>
+    <string name="result_qr_title">Pindai QR untuk Unduh</string>
+    <string name="result_qr_instruction">Hubungkan HP Anda ke Wi-Fi atau Hotspot yang sama dengan perangkat ini, lalu pindai QR di atas.</string>
+    <string name="result_qr_drive_instruction">Pindai QR di atas dengan kamera HP Anda untuk mengunduh langsung dari Google Drive.</string>
+    <string name="result_qr_drive_badge">Tersimpan di Google Drive</string>
+    <string name="result_qr_local_badge">Mode Wi-Fi Lokal</string>
+    <string name="result_qr_no_network">Perangkat belum terhubung ke Wi-Fi atau Hotspot. Aktifkan koneksi lokal terlebih dahulu.</string>
+    <string name="result_qr_close_button">Tutup</string>
+    <string name="result_qr_page_title">Unduh Foto Cekrek</string>
+    <string name="result_qr_download_link">Unduh Foto (JPG)</string>
+    <string name="result_idle_countdown">Kembali otomatis dalam %1$d detik</string>
+
+    <!-- Masuk Admin (PIN) -->
+    <string name="admin_pin_title">Akses Admin</string>
+    <string name="admin_pin_subtitle">Masukkan PIN 4 digit</string>
+    <string name="admin_pin_wrong">PIN salah. Sisa percobaan: %1$d</string>
+    <string name="admin_pin_locked">Salah 3 kali. Terkunci selama %1$d detik</string>
+    <string name="admin_pin_cancel">Batal</string>
+    <string name="admin_pin_clear">Hapus</string>
+
+    <!-- Menu Admin -->
+    <string name="admin_title">Menu Admin</string>
+    <string name="admin_exit_button">Keluar</string>
+    <string name="admin_storage_warning">Peringatan: Sisa penyimpanan %1$d MB (&lt; 100 MB). Sesi tamu baru diblokir.</string>
+    <string name="admin_storage_info">Sisa penyimpanan: %1$d MB</string>
+    <string name="admin_tab_templates">Template</string>
+    <string name="admin_tab_session">Sesi</string>
+    <string name="admin_tab_output">Output</string>
+    <string name="admin_tab_stats">Statistik</string>
+    <string name="admin_tab_security">Keamanan</string>
+
+    <!-- Admin: Statistik -->
+    <string name="admin_stats_sessions">Total Sesi</string>
+    <string name="admin_stats_photos">Total Foto Diambil</string>
+    <string name="admin_stats_prints">Jumlah Cetak</string>
+    <string name="admin_stats_shares">Jumlah Bagikan</string>
+
+    <!-- Admin: Template -->
+    <string name="admin_template_import_button">Impor PNG Transparan</string>
+    <string name="admin_template_name_prompt">Nama Template Baru</string>
+    <string name="admin_template_name_hint">Contoh: Acara Pesta</string>
+    <string name="admin_template_pick_png">Pilih File PNG</string>
+    <string name="admin_template_bundled_badge">Bawaan</string>
+    <string name="admin_template_custom_badge">Kustom</string>
+    <string name="admin_template_edit_button">Atur Slot</string>
+    <string name="admin_template_delete_button">Hapus</string>
+    <string name="admin_template_import_success">Template berhasil diimpor. Silakan atur slot foto.</string>
+    <string name="admin_template_import_error">Gagal mengimpor PNG. Pastikan file valid.</string>
+    <string name="admin_template_delete_success">Template kustom dihapus.</string>
+    <string name="admin_slot_editor_title">Atur Slot Template</string>
+    <string name="admin_slot_add_button">Tambah Slot</string>
+    <string name="admin_slot_remove_button">Hapus Slot</string>
+    <string name="admin_slot_label">Slot %1$d</string>
+    <string name="admin_slot_x">X</string>
+    <string name="admin_slot_y">Y</string>
+    <string name="admin_slot_width">Lebar</string>
+    <string name="admin_slot_height">Tinggi</string>
+    <string name="admin_slot_save_button">Simpan Template</string>
+    <string name="admin_slot_cancel_button">Batal</string>
+    <string name="admin_slot_saved">Template berhasil diperbarui.</string>
+    <string name="admin_slot_invalid">Nilai slot tidak valid. Lebar dan tinggi harus lebih dari 0.</string>
+    <string name="admin_slot_preview_hint">Pratinjau Kanvas (%1$d × %2$d px)</string>
+
+    <!-- Admin: Pengaturan Sesi -->
+    <string name="admin_session_countdown">Hitungan Mundur (detik)</string>
+    <string name="admin_session_photos">Jumlah Foto Strip Default</string>
+    <string name="admin_session_camera">Kamera Aktif</string>
+    <string name="admin_camera_front">Depan</string>
+    <string name="admin_camera_back">Belakang</string>
+    <string name="admin_camera_external">Eksternal (DSLR / Webcam)</string>
+    <string name="admin_camera_external_hint">Mendukung Webcam USB dan kamera DSLR/Mirrorless lewat HDMI Capture Card atau mode USB Webcam via OTG.</string>
+    <string name="admin_session_mirror">Cermin Preview Kamera</string>
+    <string name="admin_session_idle_timeout">Idle Timeout Result (detik)</string>
+    <string name="admin_save_settings_button">Simpan Pengaturan</string>
+    <string name="admin_settings_saved">Pengaturan berhasil disimpan.</string>
+
+    <!-- Admin: Output -->
+    <string name="admin_output_folder">Nama Folder Simpan (Pictures)</string>
+    <string name="admin_output_printer">Nama Printer</string>
+    <string name="admin_output_printer_hint">Contoh: Canon SELPHY</string>
+    <string name="admin_output_thank_you">Ucapan Terima Kasih</string>
+    <string name="admin_output_bundle_toggle">Simpan Otomatis RAW + Template + GIF</string>
+    <string name="admin_output_bundle_desc">Otomatis simpan ke Galeri HP &amp; Google Drive saat sesi selesai (GIF animasi otomatis dibuat pada mode Strip).</string>
+    <string name="admin_drive_section_title">Auto Upload Google Drive</string>
+    <string name="admin_drive_account_connected">Terhubung: %1$s</string>
+    <string name="admin_drive_account_disconnected">Belum ada akun Google yang terhubung</string>
+    <string name="admin_drive_connect_button">Hubungkan Google Drive</string>
+    <string name="admin_drive_disconnect_button">Putuskan Akun</string>
+    <string name="admin_drive_auto_upload_toggle">Auto Upload Setiap Sesi Selesai</string>
+    <string name="admin_drive_folder_label">Nama Folder Google Drive</string>
+    <string name="admin_drive_folder_hint">Contoh: Photobooth Acara</string>
+    <string name="admin_drive_queue_status">Antrean Upload: %1$d menunggu • %2$d gagal</string>
+    <string name="admin_drive_retry_button">Unggah Ulang Sekarang</string>
+    <string name="admin_drive_retry_started">Proses unggah ulang antrean dimulai.</string>
+    <string name="admin_drive_connected_msg">Akun Google Drive berhasil terhubung.</string>
+    <string name="admin_drive_disconnected_msg">Akun Google Drive diputuskan.</string>
+    <string name="admin_drive_auth_failed">Gagal menghubungkan Google Drive. Pastikan OAuth Client ID &amp; SHA-1 sudah terdaftar di Google Cloud Console.</string>
+    <string name="admin_drive_auth_failed_code">Gagal menghubungkan Google Drive (kode %1$s). Pastikan Package Name &amp; SHA-1 di bawah sudah terdaftar di Google Cloud Console.</string>
+    <string name="admin_drive_auth_cancelled">Proses masuk Google dibatalkan.</string>
+    <string name="admin_drive_auth_network">Tidak ada koneksi internet saat menghubungkan Google Drive.</string>
+    <string name="admin_drive_auth_scope_denied">Izin akses Google Drive belum dicentang. Silakan pilih ulang akun dan setujui akses Drive.</string>
+    <string name="admin_drive_setup_title">Info OAuth Google Cloud Console</string>
+    <string name="admin_drive_setup_package">Package: %1$s</string>
+    <string name="admin_drive_setup_sha1">SHA-1: %1$s</string>
+    <string name="admin_drive_copy_sha1">Salin SHA-1</string>
+    <string name="admin_drive_sha1_copied">SHA-1 disalin ke clipboard.</string>
+    <string name="admin_drive_connect_first_warning">Hubungkan akun Google terlebih dahulu sebelum mengaktifkan auto upload.</string>
+
+    <!-- Admin: Keamanan -->
+    <string name="admin_security_old_pin">PIN Lama (4 digit)</string>
+    <string name="admin_security_new_pin">PIN Baru (4 digit)</string>
+    <string name="admin_security_confirm_pin">Ulangi PIN Baru</string>
+    <string name="admin_security_change_pin_button">Ganti PIN</string>
+    <string name="admin_security_pin_changed">PIN admin berhasil diubah.</string>
+    <string name="admin_security_wrong_old_pin">PIN lama tidak cocok.</string>
+    <string name="admin_security_invalid_new_pin">PIN baru harus terdiri dari 4 digit angka.</string>
+    <string name="admin_security_pin_mismatch">Konfirmasi PIN baru tidak cocok.</string>
+    <string name="admin_security_default_pin_note">PIN disimpan terenkripsi hash SHA-256 (PIN bawaan awal: 1234).</string>
+    <string name="admin_security_kiosk_title">Mode Kiosk Penuh (Lock Task)</string>
+    <string name="admin_security_kiosk_desc">Kunci aplikasi agar tamu tidak dapat keluar ke layar utama perangkat.</string>
+    <string name="admin_kiosk_enabled_msg">Mode kiosk penuh diaktifkan.</string>
+    <string name="admin_kiosk_disabled_msg">Mode kiosk penuh dimatikan.</string>
+
+    <!-- Template bawaan / fallback error -->
+    <string name="template_error_message">Template foto tidak ditemukan atau rusak.</string>
+</resources>

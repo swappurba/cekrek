@@ -1,0 +1,15 @@
+{
+  "id": "strip-film-3",
+  "name": "Rol Film 3 Foto",
+  "orientation": "PORTRAIT",
+  "canvas": {
+    "width": 1200,
+    "height": 1800
+  },
+  "overlay": "overlay.png",
+  "slots": [
+    { "x": 160, "y": 100, "width": 880, "height": 490 },
+    { "x": 160, "y": 640, "width": 880, "height": 490 },
+    { "x": 160, "y": 1180, "width": 880, "height": 490 }
+  ]
+}

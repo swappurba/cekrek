@@ -1,0 +1,16 @@
+{
+  "id": "strip-grid-4-landscape",
+  "name": "Kolase 4 Lanskap",
+  "orientation": "LANDSCAPE",
+  "canvas": {
+    "width": 1800,
+    "height": 1200
+  },
+  "overlay": "overlay.png",
+  "slots": [
+    { "x": 100, "y": 100, "width": 770, "height": 440 },
+    { "x": 930, "y": 100, "width": 770, "height": 440 },
+    { "x": 100, "y": 580, "width": 770, "height": 440 },
+    { "x": 930, "y": 580, "width": 770, "height": 440 }
+  ]
+}

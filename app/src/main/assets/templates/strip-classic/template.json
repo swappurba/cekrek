@@ -1,0 +1,15 @@
+{
+  "id": "strip-classic",
+  "name": "Strip Klasik",
+  "orientation": "PORTRAIT",
+  "canvas": {
+    "width": 1200,
+    "height": 1800
+  },
+  "overlay": "overlay.png",
+  "slots": [
+    { "x": 100, "y": 100, "width": 1000, "height": 500 },
+    { "x": 100, "y": 650, "width": 1000, "height": 500 },
+    { "x": 100, "y": 1200, "width": 1000, "height": 500 }
+  ]
+}

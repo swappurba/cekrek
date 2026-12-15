@@ -1,0 +1,18 @@
+{
+  "id": "single-polaroid",
+  "name": "Polaroid Retro",
+  "orientation": "PORTRAIT",
+  "canvas": {
+    "width": 1200,
+    "height": 1800
+  },
+  "overlay": "overlay.png",
+  "slots": [
+    {
+      "x": 95,
+      "y": 100,
+      "width": 1010,
+      "height": 1260
+    }
+  ]
+}

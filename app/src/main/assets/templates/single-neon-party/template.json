@@ -1,0 +1,18 @@
+{
+  "id": "single-neon-party",
+  "name": "Pesta Neon",
+  "orientation": "PORTRAIT",
+  "canvas": {
+    "width": 1200,
+    "height": 1800
+  },
+  "overlay": "overlay.png",
+  "slots": [
+    {
+      "x": 90,
+      "y": 150,
+      "width": 1020,
+      "height": 1360
+    }
+  ]
+}
