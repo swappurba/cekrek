@@ -9,6 +9,7 @@ import com.photobooth.photobooth.camera.CameraBindState
 import com.photobooth.photobooth.camera.CameraController
 import com.photobooth.photobooth.data.settings.PhotoboothSettings
 import com.photobooth.photobooth.data.settings.SettingsRepository
+import com.photobooth.photobooth.util.BoothSoundPlayer
 import com.photobooth.photobooth.util.SessionStorageHelper
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -75,6 +76,7 @@ class CaptureViewModel(
     private var sequenceJob: Job? = null
     private var hasStartedForCurrentBind = false
     private val capturedFiles = mutableListOf<File>()
+    private val soundPlayer = BoothSoundPlayer()
 
     init {
         viewModelScope.launch {
@@ -173,6 +175,9 @@ class CaptureViewModel(
                                 countdownValue = sec
                             )
                         }
+                        if (currentSettings.soundEffectsEnabled) {
+                            soundPlayer.playCountdownTick(isFinalSecond = sec == 1)
+                        }
                         delay(1000)
                     }
                 }
@@ -184,6 +189,9 @@ class CaptureViewModel(
                         countdownValue = null,
                         isFlashing = true
                     )
+                }
+                if (currentSettings.soundEffectsEnabled) {
+                    soundPlayer.playShutter()
                 }
                 delay(FLASH_DURATION_MS)
                 _uiState.update {
@@ -224,6 +232,7 @@ class CaptureViewModel(
 
     override fun onCleared() {
         sequenceJob?.cancel()
+        soundPlayer.release()
         super.onCleared()
     }
 

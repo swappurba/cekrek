@@ -3,29 +3,36 @@ package com.photobooth.photobooth.domain.usecase
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Rect
+import android.graphics.RectF
+import android.graphics.Typeface
 import androidx.exifinterface.media.ExifInterface
+import com.photobooth.photobooth.domain.model.Lut3D
 import com.photobooth.photobooth.domain.model.PhotoFilter
 import com.photobooth.photobooth.domain.model.PlacedSticker
 import com.photobooth.photobooth.domain.model.StickerAsset
 import com.photobooth.photobooth.domain.model.Template
 import com.photobooth.photobooth.domain.model.TemplateOrientation
+import com.photobooth.photobooth.util.LutApplier
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
 import java.io.InputStream
+import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
  * Composes captured photo(s) beneath a transparent PNG template overlay on a background
- * thread, applying center-fill cropping, optional color filter, and stickers per slot,
- * then exporting JPEG at quality 95.
+ * thread, applying center-fill cropping, optional color filter/3D LUT, brightness offset,
+ * stickers per slot, and optional dynamic event footer watermark, then exporting JPEG at quality 95.
  */
 class ComposePhotoUseCase {
 
@@ -36,8 +43,13 @@ class ComposePhotoUseCase {
         outputFile: File,
         mirrorHorizontally: Boolean,
         filter: PhotoFilter = PhotoFilter.NONE,
+        lut: Lut3D? = null,
+        lutIntensity: Float = 1f,
+        brightnessOffset: Float = 0f,
+        eventFooterText: String = "",
         stickers: List<PlacedSticker> = emptyList(),
-        stickerStreamProvider: ((StickerAsset) -> InputStream)? = null
+        stickerStreamProvider: ((StickerAsset) -> InputStream)? = null,
+        customStickerStreamProvider: ((String) -> InputStream)? = null
     ): Result<File> = withContext(Dispatchers.Default) {
         runCatching {
             val scale = computeOutputScale(template)
@@ -48,8 +60,13 @@ class ComposePhotoUseCase {
                 scale = scale,
                 mirrorHorizontally = mirrorHorizontally,
                 filter = filter,
+                lut = lut,
+                lutIntensity = lutIntensity,
+                brightnessOffset = brightnessOffset,
+                eventFooterText = eventFooterText,
                 stickers = stickers,
-                stickerStreamProvider = stickerStreamProvider
+                stickerStreamProvider = stickerStreamProvider,
+                customStickerStreamProvider = customStickerStreamProvider
             )
             try {
                 outputFile.parentFile?.mkdirs()
@@ -69,8 +86,8 @@ class ComposePhotoUseCase {
     }
 
     /**
-     * Renders photos + filter + stickers + template overlay into an ARGB Bitmap.
-     * Shared by both still JPEG composition and animated GIF frame generation.
+     * Renders photos + filter/LUT + brightness + stickers + template overlay + event footer into
+     * an ARGB Bitmap. Shared by still JPEG composition, animated GIFs, and MP4 Boomerangs.
      */
     internal fun renderBitmap(
         photoFiles: List<File>,
@@ -79,8 +96,13 @@ class ComposePhotoUseCase {
         scale: Float,
         mirrorHorizontally: Boolean,
         filter: PhotoFilter = PhotoFilter.NONE,
+        lut: Lut3D? = null,
+        lutIntensity: Float = 1f,
+        brightnessOffset: Float = 0f,
+        eventFooterText: String = "",
         stickers: List<PlacedSticker> = emptyList(),
-        stickerStreamProvider: ((StickerAsset) -> InputStream)? = null
+        stickerStreamProvider: ((StickerAsset) -> InputStream)? = null,
+        customStickerStreamProvider: ((String) -> InputStream)? = null
     ): Bitmap {
         require(photoFiles.isNotEmpty()) { "At least one captured photo is required" }
 
@@ -94,21 +116,49 @@ class ComposePhotoUseCase {
         )
         val canvas = Canvas(resultBitmap)
         val basePaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+
+        // When a LUT is active, LutApplier handles both LUT blending and brightnessOffset in one pass.
         val photoPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
-            filter.toColorMatrix()?.let { matrix ->
-                colorFilter = ColorMatrixColorFilter(matrix)
+            val baseMatrix = filter.toColorMatrix()
+            val needsBrightness = lut == null && abs(brightnessOffset) > 0.5f
+            if (baseMatrix != null || needsBrightness) {
+                val combined = ColorMatrix()
+                if (baseMatrix != null) {
+                    combined.postConcat(baseMatrix)
+                }
+                if (needsBrightness) {
+                    combined.postConcat(
+                        ColorMatrix(
+                            floatArrayOf(
+                                1f, 0f, 0f, 0f, brightnessOffset,
+                                0f, 1f, 0f, 0f, brightnessOffset,
+                                0f, 0f, 1f, 0f, brightnessOffset,
+                                0f, 0f, 0f, 1f, 0f
+                            )
+                        )
+                    )
+                }
+                colorFilter = ColorMatrixColorFilter(combined)
             }
         }
 
-        val decodedStickers = mutableMapOf<StickerAsset, Bitmap>()
+        val decodedStickers = mutableMapOf<String, Bitmap>()
         try {
-            if (stickers.isNotEmpty() && stickerStreamProvider != null) {
-                stickers.map { it.asset }.distinct().forEach { asset ->
-                    val bmp = stickerStreamProvider(asset).use { stream ->
-                        BitmapFactory.decodeStream(stream)
-                    }
+            if (stickers.isNotEmpty()) {
+                stickers.distinctBy { it.resolvedSourceUri() }.forEach { placed ->
+                    val key = placed.resolvedSourceUri()
+                    val bmp = runCatching {
+                        val stream = when {
+                            placed.asset != null && stickerStreamProvider != null ->
+                                stickerStreamProvider(placed.asset)
+                            key.isNotBlank() && customStickerStreamProvider != null ->
+                                customStickerStreamProvider(key)
+                            else -> null
+                        }
+                        stream?.use { BitmapFactory.decodeStream(it) }
+                    }.getOrNull()
                     if (bmp != null) {
-                        decodedStickers[asset] = bmp
+                        decodedStickers[key] = bmp
                     }
                 }
             }
@@ -127,10 +177,20 @@ class ComposePhotoUseCase {
                     reqHeight = scaledSlotHeight,
                     mirrorHorizontally = mirrorHorizontally
                 )
+                val gradedPhoto = if (lut != null) {
+                    LutApplier.applyToBitmap(
+                        source = decodedPhoto,
+                        lut = lut,
+                        intensity = lutIntensity,
+                        brightnessOffset = brightnessOffset
+                    ).also { decodedPhoto.recycle() }
+                } else {
+                    decodedPhoto
+                }
                 try {
                     val srcRect = computeCenterFillRect(
-                        srcWidth = decodedPhoto.width,
-                        srcHeight = decodedPhoto.height,
+                        srcWidth = gradedPhoto.width,
+                        srcHeight = gradedPhoto.height,
                         dstWidth = scaledSlotWidth,
                         dstHeight = scaledSlotHeight
                     )
@@ -140,11 +200,11 @@ class ComposePhotoUseCase {
                         scaledSlotLeft + scaledSlotWidth,
                         scaledSlotTop + scaledSlotHeight
                     )
-                    canvas.drawBitmap(decodedPhoto, srcRect, dstRect, photoPaint)
+                    canvas.drawBitmap(gradedPhoto, srcRect, dstRect, photoPaint)
 
                     // Draw placed stickers inside the slot bounds before applying frame overlay.
                     stickers.forEach { placed ->
-                        val stickerBmp = decodedStickers[placed.asset] ?: return@forEach
+                        val stickerBmp = decodedStickers[placed.resolvedSourceUri()] ?: return@forEach
                         val stickerSize =
                             (min(scaledSlotWidth, scaledSlotHeight) * placed.normalizedSize)
                                 .roundToInt()
@@ -157,7 +217,7 @@ class ComposePhotoUseCase {
                         canvas.drawBitmap(stickerBmp, null, stickerDst, basePaint)
                     }
                 } finally {
-                    decodedPhoto.recycle()
+                    gradedPhoto.recycle()
                 }
             }
 
@@ -173,6 +233,12 @@ class ComposePhotoUseCase {
                 overlayBitmap.recycle()
             }
 
+            // Draw optional dynamic event footer / watermark cleanly near bottom edge.
+            val trimmedFooter = eventFooterText.trim()
+            if (trimmedFooter.isNotEmpty()) {
+                drawEventFooterWatermark(canvas, trimmedFooter, targetWidth, targetHeight, scale)
+            }
+
             return resultBitmap
         } catch (t: Throwable) {
             resultBitmap.recycle()
@@ -180,6 +246,48 @@ class ComposePhotoUseCase {
         } finally {
             decodedStickers.values.forEach { it.recycle() }
         }
+    }
+
+    private fun drawEventFooterWatermark(
+        canvas: Canvas,
+        text: String,
+        targetWidth: Int,
+        targetHeight: Int,
+        scale: Float
+    ) {
+        val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            textAlign = Paint.Align.CENTER
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            textSize = 26f * scale
+        }
+        val maxTextWidth = targetWidth * 0.80f
+        while (textPaint.measureText(text) > maxTextWidth && textPaint.textSize > 14f * scale) {
+            textPaint.textSize -= 2f * scale
+        }
+
+        val textWidth = textPaint.measureText(text)
+        val padH = 24f * scale
+        val padV = 12f * scale
+        val metrics = textPaint.fontMetrics
+        val textHeight = metrics.descent - metrics.ascent
+        val pillWidth = (textWidth + padH * 2f).coerceAtMost(targetWidth * 0.92f)
+        val pillHeight = textHeight + padV * 2f
+
+        val bottomMargin = 22f * scale
+        val bottom = targetHeight - bottomMargin
+        val top = bottom - pillHeight
+        val left = (targetWidth - pillWidth) / 2f
+        val right = left + pillWidth
+
+        val pillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.argb(195, 20, 29, 61)
+        }
+        val corner = pillHeight / 2f
+        canvas.drawRoundRect(RectF(left, top, right, bottom), corner, corner, pillPaint)
+
+        val baseline = top + padV - metrics.ascent
+        canvas.drawText(text, targetWidth / 2f, baseline, textPaint)
     }
 
     /**
@@ -220,7 +328,7 @@ class ComposePhotoUseCase {
         }
     }
 
-    private fun decodeOrientedBitmap(
+    fun decodeOrientedBitmap(
         file: File,
         reqWidth: Int,
         reqHeight: Int,

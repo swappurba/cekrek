@@ -14,6 +14,7 @@ class SaveSessionUseCase(
         resultPath: String,
         photoPaths: List<String>,
         companionGifPath: String? = null,
+        companionMp4Path: String? = null,
         rawPaths: List<String> = emptyList(),
         autoSavedToGallery: Boolean = false,
         uploadStatus: UploadStatus = UploadStatus.NONE
@@ -25,6 +26,7 @@ class SaveSessionUseCase(
             resultPath = resultPath,
             photoPaths = photoPaths,
             companionGifPath = companionGifPath,
+            companionMp4Path = companionMp4Path,
             rawPaths = rawPaths,
             autoSavedToGallery = autoSavedToGallery,
             uploadStatus = uploadStatus

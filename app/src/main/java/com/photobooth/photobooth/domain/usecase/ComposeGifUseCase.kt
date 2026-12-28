@@ -1,6 +1,7 @@
 package com.photobooth.photobooth.domain.usecase
 
 import android.graphics.Bitmap
+import com.photobooth.photobooth.domain.model.Lut3D
 import com.photobooth.photobooth.domain.model.PhotoFilter
 import com.photobooth.photobooth.domain.model.PlacedSticker
 import com.photobooth.photobooth.domain.model.StickerAsset
@@ -18,8 +19,8 @@ import java.io.InputStream
 import kotlin.math.max
 
 /**
- * Renders captured frames with the chosen template overlay, filter, and stickers
- * into an animated GIF89a file on Dispatchers.Default.
+ * Renders captured frames with the chosen template overlay, filter/LUT, brightness, stickers,
+ * and optional event footer into an animated GIF89a file on Dispatchers.Default.
  */
 class ComposeGifUseCase(
     private val composePhotoUseCase: ComposePhotoUseCase
@@ -32,8 +33,13 @@ class ComposeGifUseCase(
         outputFile: File,
         mirrorHorizontally: Boolean,
         filter: PhotoFilter = PhotoFilter.NONE,
+        lut: Lut3D? = null,
+        lutIntensity: Float = 1f,
+        brightnessOffset: Float = 0f,
+        eventFooterText: String = "",
         stickers: List<PlacedSticker> = emptyList(),
-        stickerStreamProvider: ((StickerAsset) -> InputStream)? = null
+        stickerStreamProvider: ((StickerAsset) -> InputStream)? = null,
+        customStickerStreamProvider: ((String) -> InputStream)? = null
     ): Result<File> = withContext(Dispatchers.Default) {
         runCatching {
             require(photoFiles.isNotEmpty()) { "At least one frame is required for GIF" }
@@ -58,8 +64,13 @@ class ComposeGifUseCase(
                         scale = gifScale,
                         mirrorHorizontally = mirrorHorizontally,
                         filter = filter,
+                        lut = lut,
+                        lutIntensity = lutIntensity,
+                        brightnessOffset = brightnessOffset,
+                        eventFooterText = eventFooterText,
                         stickers = stickers,
-                        stickerStreamProvider = stickerStreamProvider
+                        stickerStreamProvider = stickerStreamProvider,
+                        customStickerStreamProvider = customStickerStreamProvider
                     )
                     try {
                         check(encoder.addFrame(frameBitmap)) { "Failed to encode GIF frame" }
@@ -83,8 +94,13 @@ class ComposeGifUseCase(
         outputFile: File,
         mirrorHorizontally: Boolean,
         filter: PhotoFilter = PhotoFilter.NONE,
+        lut: Lut3D? = null,
+        lutIntensity: Float = 1f,
+        brightnessOffset: Float = 0f,
+        eventFooterText: String = "",
         stickers: List<PlacedSticker> = emptyList(),
-        stickerStreamProvider: ((StickerAsset) -> InputStream)? = null
+        stickerStreamProvider: ((StickerAsset) -> InputStream)? = null,
+        customStickerStreamProvider: ((String) -> InputStream)? = null
     ): Result<File> {
         val (w, h) = when (orientation) {
             TemplateOrientation.PORTRAIT -> 1200 to 1800
@@ -101,15 +117,7 @@ class ComposeGifUseCase(
             assetPath = "",
             isBundled = true
         )
-        val transparentOverlayBytes = ByteArrayOutputStream().use { baos ->
-            val emptyBmp = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
-            try {
-                emptyBmp.compress(Bitmap.CompressFormat.PNG, 100, baos)
-            } finally {
-                emptyBmp.recycle()
-            }
-            baos.toByteArray()
-        }
+        val transparentOverlayBytes = createTransparentOverlayPngBytes()
         return compose(
             photoFiles = photoFiles,
             template = singleFrameTemplate,
@@ -117,13 +125,30 @@ class ComposeGifUseCase(
             outputFile = outputFile,
             mirrorHorizontally = mirrorHorizontally,
             filter = filter,
+            lut = lut,
+            lutIntensity = lutIntensity,
+            brightnessOffset = brightnessOffset,
+            eventFooterText = eventFooterText,
             stickers = stickers,
-            stickerStreamProvider = stickerStreamProvider
+            stickerStreamProvider = stickerStreamProvider,
+            customStickerStreamProvider = customStickerStreamProvider
         )
     }
 
-    private companion object {
-        const val MAX_GIF_DIMENSION = 720f
-        const val FRAME_DELAY_MS = 450
+    companion object {
+        private const val MAX_GIF_DIMENSION = 720f
+        private const val FRAME_DELAY_MS = 450
+
+        fun createTransparentOverlayPngBytes(): ByteArray {
+            return ByteArrayOutputStream().use { baos ->
+                val emptyBmp = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
+                try {
+                    emptyBmp.compress(Bitmap.CompressFormat.PNG, 100, baos)
+                } finally {
+                    emptyBmp.recycle()
+                }
+                baos.toByteArray()
+            }
+        }
     }
 }

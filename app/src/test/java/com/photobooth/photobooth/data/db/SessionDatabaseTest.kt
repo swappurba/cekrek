@@ -2,6 +2,8 @@ package com.photobooth.photobooth.data.db
 
 import android.content.Context
 import androidx.room.Room
+import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
+import androidx.sqlite.db.SupportSQLiteOpenHelper
 import androidx.test.core.app.ApplicationProvider
 import com.photobooth.photobooth.data.repository.SessionRepository
 import com.photobooth.photobooth.domain.model.CaptureMode
@@ -52,6 +54,7 @@ class SessionDatabaseTest {
             resultPath = "/files/results/strip_out.jpg",
             photoPaths = photoPaths,
             companionGifPath = "/files/results/strip_out.gif",
+            companionMp4Path = "/files/results/strip_out.mp4",
             rawPaths = rawPaths,
             autoSavedToGallery = true
         )
@@ -62,6 +65,7 @@ class SessionDatabaseTest {
         assertEquals("strip-classic", stored.templateId)
         assertEquals("/files/results/strip_out.jpg", stored.resultPath)
         assertEquals("/files/results/strip_out.gif", stored.companionGifPath)
+        assertEquals("/files/results/strip_out.mp4", stored.companionMp4Path)
         assertEquals(rawPaths, stored.rawPaths)
         assertTrue(stored.autoSavedToGallery)
         assertEquals(photoPaths, stored.photoPaths)
@@ -96,5 +100,62 @@ class SessionDatabaseTest {
         assertEquals(UploadStatus.UPLOADED, uploaded.uploadStatus)
         assertEquals("drive-123", uploaded.driveFileId)
         assertEquals("https://drive.google.com/file/d/drive-123/view", uploaded.driveWebLink)
+    }
+
+    @Test
+    fun `migration 3 to 4 adds companionMp4Path column cleanly`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val dbName = "migration_test_${System.nanoTime()}.db"
+        val config = SupportSQLiteOpenHelper.Configuration.builder(context)
+            .name(dbName)
+            .callback(object : SupportSQLiteOpenHelper.Callback(3) {
+                override fun onCreate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                    db.execSQL(
+                        """
+                        CREATE TABLE sessions (
+                            id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                            createdAt INTEGER NOT NULL,
+                            mode TEXT NOT NULL,
+                            templateId TEXT NOT NULL,
+                            resultPath TEXT NOT NULL,
+                            photoPaths TEXT NOT NULL,
+                            companionGifPath TEXT,
+                            rawPaths TEXT NOT NULL DEFAULT '[]',
+                            autoSavedToGallery INTEGER NOT NULL DEFAULT 0,
+                            printed INTEGER NOT NULL,
+                            shared INTEGER NOT NULL,
+                            driveFileId TEXT,
+                            driveWebLink TEXT,
+                            uploadStatus TEXT NOT NULL DEFAULT 'NONE'
+                        )
+                        """.trimIndent()
+                    )
+                    db.execSQL(
+                        "INSERT INTO sessions (createdAt, mode, templateId, resultPath, photoPaths, printed, shared) " +
+                            "VALUES (1000, 'SINGLE', 'classic', '/tmp/a.jpg', '[\"/tmp/a.jpg\"]', 0, 0)"
+                    )
+                }
+
+                override fun onUpgrade(
+                    db: androidx.sqlite.db.SupportSQLiteDatabase,
+                    oldVersion: Int,
+                    newVersion: Int
+                ) {}
+            })
+            .build()
+
+        val helper = FrameworkSQLiteOpenHelperFactory().create(config)
+        try {
+            val db = helper.writableDatabase
+            PhotoboothDatabase.MIGRATION_3_4.migrate(db)
+            db.execSQL("UPDATE sessions SET companionMp4Path = '/tmp/b.mp4'")
+            db.query("SELECT companionMp4Path FROM sessions").use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals("/tmp/b.mp4", cursor.getString(0))
+            }
+        } finally {
+            helper.close()
+            context.deleteDatabase(dbName)
+        }
     }
 }

@@ -16,7 +16,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
@@ -53,130 +55,153 @@ fun ModeScreen(
     onBackHome: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Column(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
             .background(StudioPaperBg)
-            .padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text(
-            text = stringResource(R.string.mode_screen_title),
-            style = MaterialTheme.typography.headlineLarge,
-            color = CekrekNavy,
-            textAlign = TextAlign.Center
-        )
+        val isTablet = maxWidth >= 600.dp
+        val isShortLandscape = maxWidth > maxHeight && maxHeight < 520.dp
+        val horizontalPad = if (isTablet) 32.dp else 18.dp
+        val verticalPad = if (isShortLandscape) 14.dp else 24.dp
 
-        Spacer(modifier = Modifier.height(20.dp))
-
-        BoxWithConstraints(
+        Column(
             modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
+                .fillMaxSize()
+                .padding(horizontal = horizontalPad, vertical = verticalPad),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            val isLandscape = maxWidth > maxHeight
-            if (isLandscape) {
-                Row(
-                    modifier = Modifier.fillMaxSize(),
-                    horizontalArrangement = Arrangement.spacedBy(18.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    ModeOptionVerticalCard(
-                        title = stringResource(R.string.mode_single_title),
-                        description = stringResource(R.string.mode_single_desc),
-                        icon = Icons.Rounded.PhotoCamera,
-                        tint = CekrekCoral,
-                        onClick = { onSelectMode(CaptureMode.SINGLE) },
+            Text(
+                text = stringResource(R.string.mode_screen_title),
+                style = if (isShortLandscape) {
+                    MaterialTheme.typography.headlineMedium
+                } else {
+                    MaterialTheme.typography.headlineLarge
+                },
+                color = CekrekNavy,
+                textAlign = TextAlign.Center
+            )
+
+            Spacer(modifier = Modifier.height(if (isShortLandscape) 12.dp else 20.dp))
+
+            BoxWithConstraints(
+                modifier = Modifier
+                    .weight(1f)
+                    .widthIn(max = 1040.dp)
+                    .fillMaxWidth()
+            ) {
+                val isLandscape = maxWidth > maxHeight
+                if (isLandscape) {
+                    Row(
+                        modifier = Modifier.fillMaxSize(),
+                        horizontalArrangement = Arrangement.spacedBy(if (isTablet) 20.dp else 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        ModeOptionVerticalCard(
+                            title = stringResource(R.string.mode_single_title),
+                            description = stringResource(R.string.mode_single_desc),
+                            icon = Icons.Rounded.PhotoCamera,
+                            tint = CekrekCoral,
+                            compact = isShortLandscape,
+                            onClick = { onSelectMode(CaptureMode.SINGLE) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .defaultMinSize(minHeight = if (isShortLandscape) 140.dp else 230.dp)
+                        )
+                        ModeOptionVerticalCard(
+                            title = stringResource(R.string.mode_strip_title),
+                            description = stringResource(R.string.mode_strip_desc),
+                            icon = Icons.Rounded.ViewAgenda,
+                            tint = CekrekNavy,
+                            compact = isShortLandscape,
+                            onClick = { onSelectMode(CaptureMode.STRIP) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .defaultMinSize(minHeight = if (isShortLandscape) 140.dp else 230.dp)
+                        )
+                        ModeOptionVerticalCard(
+                            title = stringResource(R.string.mode_gif_title),
+                            description = stringResource(R.string.mode_gif_desc),
+                            icon = Icons.Rounded.GifBox,
+                            tint = CekrekYellow,
+                            compact = isShortLandscape,
+                            onClick = { onSelectMode(CaptureMode.GIF) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .defaultMinSize(minHeight = if (isShortLandscape) 140.dp else 230.dp)
+                        )
+                    }
+                } else {
+                    Column(
                         modifier = Modifier
-                            .weight(1f)
-                            .defaultMinSize(minHeight = 240.dp)
-                    )
-                    ModeOptionVerticalCard(
-                        title = stringResource(R.string.mode_strip_title),
-                        description = stringResource(R.string.mode_strip_desc),
-                        icon = Icons.Rounded.ViewAgenda,
-                        tint = CekrekNavy,
-                        onClick = { onSelectMode(CaptureMode.STRIP) },
-                        modifier = Modifier
-                            .weight(1f)
-                            .defaultMinSize(minHeight = 240.dp)
-                    )
-                    ModeOptionVerticalCard(
-                        title = stringResource(R.string.mode_gif_title),
-                        description = stringResource(R.string.mode_gif_desc),
-                        icon = Icons.Rounded.GifBox,
-                        tint = CekrekYellow,
-                        onClick = { onSelectMode(CaptureMode.GIF) },
-                        modifier = Modifier
-                            .weight(1f)
-                            .defaultMinSize(minHeight = 240.dp)
-                    )
-                }
-            } else {
-                Column(
-                    modifier = Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    ModeOptionHorizontalCard(
-                        title = stringResource(R.string.mode_single_title),
-                        description = stringResource(R.string.mode_single_desc),
-                        icon = Icons.Rounded.PhotoCamera,
-                        tint = CekrekCoral,
-                        onClick = { onSelectMode(CaptureMode.SINGLE) },
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth()
-                            .widthIn(max = 560.dp)
-                    )
-                    ModeOptionHorizontalCard(
-                        title = stringResource(R.string.mode_strip_title),
-                        description = stringResource(R.string.mode_strip_desc),
-                        icon = Icons.Rounded.ViewAgenda,
-                        tint = CekrekNavy,
-                        onClick = { onSelectMode(CaptureMode.STRIP) },
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth()
-                            .widthIn(max = 560.dp)
-                    )
-                    ModeOptionHorizontalCard(
-                        title = stringResource(R.string.mode_gif_title),
-                        description = stringResource(R.string.mode_gif_desc),
-                        icon = Icons.Rounded.GifBox,
-                        tint = CekrekYellow,
-                        onClick = { onSelectMode(CaptureMode.GIF) },
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth()
-                            .widthIn(max = 560.dp)
-                    )
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        ModeOptionHorizontalCard(
+                            title = stringResource(R.string.mode_single_title),
+                            description = stringResource(R.string.mode_single_desc),
+                            icon = Icons.Rounded.PhotoCamera,
+                            tint = CekrekCoral,
+                            compact = !isTablet,
+                            onClick = { onSelectMode(CaptureMode.SINGLE) },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .widthIn(max = 580.dp)
+                                .defaultMinSize(minHeight = if (isTablet) 140.dp else 112.dp)
+                        )
+                        ModeOptionHorizontalCard(
+                            title = stringResource(R.string.mode_strip_title),
+                            description = stringResource(R.string.mode_strip_desc),
+                            icon = Icons.Rounded.ViewAgenda,
+                            tint = CekrekNavy,
+                            compact = !isTablet,
+                            onClick = { onSelectMode(CaptureMode.STRIP) },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .widthIn(max = 580.dp)
+                                .defaultMinSize(minHeight = if (isTablet) 140.dp else 112.dp)
+                        )
+                        ModeOptionHorizontalCard(
+                            title = stringResource(R.string.mode_gif_title),
+                            description = stringResource(R.string.mode_gif_desc),
+                            icon = Icons.Rounded.GifBox,
+                            tint = CekrekYellow,
+                            compact = !isTablet,
+                            onClick = { onSelectMode(CaptureMode.GIF) },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .widthIn(max = 580.dp)
+                                .defaultMinSize(minHeight = if (isTablet) 140.dp else 112.dp)
+                        )
+                    }
                 }
             }
-        }
 
-        Spacer(modifier = Modifier.height(20.dp))
+            Spacer(modifier = Modifier.height(if (isShortLandscape) 12.dp else 20.dp))
 
-        OutlinedButton(
-            onClick = onBackHome,
-            shape = RoundedCornerShape(18.dp),
-            border = BorderStroke(1.5.dp, StudioBorder),
-            modifier = Modifier
-                .widthIn(min = 240.dp, max = 360.dp)
-                .defaultMinSize(minHeight = 74.dp)
-        ) {
-            Icon(
-                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                contentDescription = null,
-                tint = CekrekNavy,
-                modifier = Modifier.size(24.dp)
-            )
-            Spacer(modifier = Modifier.width(10.dp))
-            Text(
-                text = stringResource(R.string.mode_back_button),
-                style = MaterialTheme.typography.labelLarge,
-                color = CekrekNavy
-            )
+            OutlinedButton(
+                onClick = onBackHome,
+                shape = RoundedCornerShape(18.dp),
+                border = BorderStroke(1.5.dp, StudioBorder),
+                modifier = Modifier
+                    .widthIn(min = 200.dp, max = 340.dp)
+                    .defaultMinSize(minHeight = if (isShortLandscape) 56.dp else 68.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                    contentDescription = null,
+                    tint = CekrekNavy,
+                    modifier = Modifier.size(22.dp)
+                )
+                Spacer(modifier = Modifier.width(10.dp))
+                Text(
+                    text = stringResource(R.string.mode_back_button),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = CekrekNavy
+                )
+            }
         }
     }
 }
@@ -187,12 +212,13 @@ private fun ModeOptionHorizontalCard(
     description: String,
     icon: ImageVector,
     tint: Color,
+    compact: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Card(
         onClick = onClick,
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(22.dp),
         colors = CardDefaults.cardColors(containerColor = StudioCardSurface),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
         border = BorderStroke(1.dp, StudioBorder),
@@ -200,35 +226,42 @@ private fun ModeOptionHorizontalCard(
     ) {
         Row(
             modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 22.dp, vertical = 18.dp),
+                .fillMaxWidth()
+                .padding(
+                    horizontal = if (compact) 16.dp else 22.dp,
+                    vertical = if (compact) 16.dp else 20.dp
+                ),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(18.dp)
+            horizontalArrangement = Arrangement.spacedBy(if (compact) 14.dp else 18.dp)
         ) {
             Box(
                 modifier = Modifier
-                    .size(72.dp)
-                    .background(tint.copy(alpha = 0.14f), RoundedCornerShape(20.dp)),
+                    .size(if (compact) 60.dp else 72.dp)
+                    .background(tint.copy(alpha = 0.14f), RoundedCornerShape(18.dp)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = title,
                     tint = if (tint == CekrekYellow) CekrekNavy else tint,
-                    modifier = Modifier.size(36.dp)
+                    modifier = Modifier.size(if (compact) 30.dp else 36.dp)
                 )
             }
 
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.headlineMedium,
+                    style = if (compact) {
+                        MaterialTheme.typography.titleLarge
+                    } else {
+                        MaterialTheme.typography.headlineMedium
+                    },
                     color = CekrekNavy
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text = description,
-                    style = MaterialTheme.typography.bodyLarge,
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MutedSlate
                 )
             }
@@ -237,7 +270,7 @@ private fun ModeOptionHorizontalCard(
                 imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                 contentDescription = null,
                 tint = MutedSlate,
-                modifier = Modifier.size(30.dp)
+                modifier = Modifier.size(28.dp)
             )
         }
     }
@@ -249,12 +282,13 @@ private fun ModeOptionVerticalCard(
     description: String,
     icon: ImageVector,
     tint: Color,
+    compact: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Card(
         onClick = onClick,
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(22.dp),
         colors = CardDefaults.cardColors(containerColor = StudioCardSurface),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
         border = BorderStroke(1.dp, StudioBorder),
@@ -263,34 +297,38 @@ private fun ModeOptionVerticalCard(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(24.dp),
+                .padding(if (compact) 14.dp else 22.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
             Box(
                 modifier = Modifier
-                    .size(80.dp)
-                    .background(tint.copy(alpha = 0.14f), RoundedCornerShape(22.dp)),
+                    .size(if (compact) 56.dp else 76.dp)
+                    .background(tint.copy(alpha = 0.14f), RoundedCornerShape(18.dp)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = title,
                     tint = if (tint == CekrekYellow) CekrekNavy else tint,
-                    modifier = Modifier.size(42.dp)
+                    modifier = Modifier.size(if (compact) 30.dp else 40.dp)
                 )
             }
-            Spacer(modifier = Modifier.height(18.dp))
+            Spacer(modifier = Modifier.height(if (compact) 10.dp else 16.dp))
             Text(
                 text = title,
-                style = MaterialTheme.typography.headlineMedium,
+                style = if (compact) {
+                    MaterialTheme.typography.titleLarge
+                } else {
+                    MaterialTheme.typography.headlineMedium
+                },
                 color = CekrekNavy,
                 textAlign = TextAlign.Center
             )
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = description,
-                style = MaterialTheme.typography.bodyLarge,
+                style = MaterialTheme.typography.bodyMedium,
                 color = MutedSlate,
                 textAlign = TextAlign.Center
             )

@@ -5,6 +5,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.photobooth.photobooth.R
+import com.photobooth.photobooth.data.repository.LutRepository
+import com.photobooth.photobooth.data.repository.StickerRepository
 import com.photobooth.photobooth.data.repository.TemplateRepository
 import com.photobooth.photobooth.data.settings.CameraFacing
 import com.photobooth.photobooth.data.settings.SettingsRepository
@@ -15,6 +17,7 @@ import com.photobooth.photobooth.domain.model.StickerAsset
 import com.photobooth.photobooth.domain.model.Template
 import com.photobooth.photobooth.domain.model.UploadStatus
 import com.photobooth.photobooth.domain.usecase.ComposeGifUseCase
+import com.photobooth.photobooth.domain.usecase.ComposeMp4UseCase
 import com.photobooth.photobooth.domain.usecase.ComposePhotoUseCase
 import com.photobooth.photobooth.domain.usecase.EnqueueDriveUploadUseCase
 import com.photobooth.photobooth.domain.usecase.SaveSessionUseCase
@@ -46,12 +49,18 @@ class ProcessingViewModel(
     private val template: Template,
     private val photoPaths: List<String>,
     private val filter: PhotoFilter,
+    private val selectedLutId: String?,
+    private val lutIntensity: Float,
+    private val brightnessOffset: Float,
     private val stickers: List<PlacedSticker>,
     private val settingsRepository: SettingsRepository,
     private val templateRepository: TemplateRepository,
+    private val lutRepository: LutRepository,
+    private val stickerRepository: StickerRepository,
     private val stickerStreamProvider: (StickerAsset) -> InputStream,
     private val composePhotoUseCase: ComposePhotoUseCase,
     private val composeGifUseCase: ComposeGifUseCase,
+    private val composeMp4UseCase: ComposeMp4UseCase,
     private val saveSessionUseCase: SaveSessionUseCase,
     private val saveToGalleryUseCase: SaveToGalleryUseCase,
     private val enqueueDriveUploadUseCase: EnqueueDriveUploadUseCase,
@@ -77,6 +86,9 @@ class ProcessingViewModel(
             _uiState.update { ProcessingUiState(isProcessing = true, errorMessageRes = null) }
 
             val settings = settingsRepository.settings.first()
+            val effectiveLutId = settings.lockedLutId.takeIf { it.isNotBlank() } ?: selectedLutId
+            val effectiveFilter = if (effectiveLutId != null) PhotoFilter.NONE else filter
+            val selectedLut = lutRepository.loadLut3D(effectiveLutId)
             val mirrorOutput =
                 settings.cameraFacing == CameraFacing.FRONT && settings.mirrorPreview
             val isGifMode = mode == CaptureMode.GIF
@@ -94,6 +106,9 @@ class ProcessingViewModel(
                 fileName = primaryFileName
             )
             val inputFiles = photoPaths.map { File(it) }
+            val customStickerProvider: (String) -> InputStream = { uri ->
+                stickerRepository.openStickerStream(uri)
+            }
 
             val composedResult = if (isGifMode) {
                 composeGifUseCase.compose(
@@ -102,9 +117,14 @@ class ProcessingViewModel(
                     overlayStreamProvider = { templateRepository.openOverlayStream(template) },
                     outputFile = resultFile,
                     mirrorHorizontally = mirrorOutput,
-                    filter = filter,
+                    filter = effectiveFilter,
+                    lut = selectedLut,
+                    lutIntensity = lutIntensity,
+                    brightnessOffset = brightnessOffset,
+                    eventFooterText = settings.eventFooterText,
                     stickers = stickers,
-                    stickerStreamProvider = stickerStreamProvider
+                    stickerStreamProvider = stickerStreamProvider,
+                    customStickerStreamProvider = customStickerProvider
                 )
             } else {
                 composePhotoUseCase.compose(
@@ -113,9 +133,14 @@ class ProcessingViewModel(
                     overlayStreamProvider = { templateRepository.openOverlayStream(template) },
                     outputFile = resultFile,
                     mirrorHorizontally = mirrorOutput,
-                    filter = filter,
+                    filter = effectiveFilter,
+                    lut = selectedLut,
+                    lutIntensity = lutIntensity,
+                    brightnessOffset = brightnessOffset,
+                    eventFooterText = settings.eventFooterText,
                     stickers = stickers,
-                    stickerStreamProvider = stickerStreamProvider
+                    stickerStreamProvider = stickerStreamProvider,
+                    customStickerStreamProvider = customStickerProvider
                 )
             }
 
@@ -127,7 +152,7 @@ class ProcessingViewModel(
                         emptyList()
                     }
 
-                    // For Strip mode (multi-pose), also create a companion GIF when bundle is enabled.
+                    // For Strip mode (multi-pose), create a companion GIF when bundle is enabled.
                     val companionGifFile = if (bundleEnabled && mode == CaptureMode.STRIP && inputFiles.size >= 2) {
                         val gifDest = storageHelper.createResultFile(
                             isGif = true,
@@ -138,9 +163,38 @@ class ProcessingViewModel(
                             orientation = template.orientation,
                             outputFile = gifDest,
                             mirrorHorizontally = mirrorOutput,
-                            filter = filter,
+                            filter = effectiveFilter,
+                            lut = selectedLut,
+                            lutIntensity = lutIntensity,
+                            brightnessOffset = brightnessOffset,
+                            eventFooterText = settings.eventFooterText,
                             stickers = stickers,
-                            stickerStreamProvider = stickerStreamProvider
+                            stickerStreamProvider = stickerStreamProvider,
+                            customStickerStreamProvider = customStickerProvider
+                        ).getOrNull()?.takeIf { it.exists() }
+                    } else {
+                        null
+                    }
+
+                    // Export MP4 Boomerang loop for multi-frame sessions (Strip or GIF) when enabled.
+                    val companionMp4File = if (settings.exportMp4Enabled && inputFiles.size >= 2) {
+                        val mp4Dest = storageHelper.createResultFile(
+                            isGif = false,
+                            fileName = "Cekrek_${sessionStamp}_Boomerang.mp4"
+                        )
+                        composeMp4UseCase.composeBoomerang(
+                            photoFiles = inputFiles,
+                            orientation = template.orientation,
+                            outputFile = mp4Dest,
+                            mirrorHorizontally = mirrorOutput,
+                            filter = effectiveFilter,
+                            lut = selectedLut,
+                            lutIntensity = lutIntensity,
+                            brightnessOffset = brightnessOffset,
+                            eventFooterText = settings.eventFooterText,
+                            stickers = stickers,
+                            stickerStreamProvider = stickerStreamProvider,
+                            customStickerStreamProvider = customStickerProvider
                         ).getOrNull()?.takeIf { it.exists() }
                     } else {
                         null
@@ -150,6 +204,7 @@ class ProcessingViewModel(
                         val allFiles = buildList {
                             add(outputFile)
                             if (companionGifFile != null) add(companionGifFile)
+                            if (companionMp4File != null) add(companionMp4File)
                             addAll(rawFiles)
                         }
                         saveToGalleryUseCase.saveBundle(
@@ -172,6 +227,7 @@ class ProcessingViewModel(
                             photoPaths
                         },
                         companionGifPath = companionGifFile?.absolutePath,
+                        companionMp4Path = companionMp4File?.absolutePath,
                         rawPaths = rawFiles.map { it.absolutePath },
                         autoSavedToGallery = autoSavedToGallery,
                         uploadStatus = if (shouldAutoUpload) {
@@ -204,12 +260,18 @@ class ProcessingViewModel(
         private val template: Template,
         private val photoPaths: List<String>,
         private val filter: PhotoFilter,
+        private val selectedLutId: String?,
+        private val lutIntensity: Float,
+        private val brightnessOffset: Float,
         private val stickers: List<PlacedSticker>,
         private val settingsRepository: SettingsRepository,
         private val templateRepository: TemplateRepository,
+        private val lutRepository: LutRepository,
+        private val stickerRepository: StickerRepository,
         private val stickerStreamProvider: (StickerAsset) -> InputStream,
         private val composePhotoUseCase: ComposePhotoUseCase,
         private val composeGifUseCase: ComposeGifUseCase,
+        private val composeMp4UseCase: ComposeMp4UseCase,
         private val saveSessionUseCase: SaveSessionUseCase,
         private val saveToGalleryUseCase: SaveToGalleryUseCase,
         private val enqueueDriveUploadUseCase: EnqueueDriveUploadUseCase,
@@ -222,12 +284,18 @@ class ProcessingViewModel(
                 template = template,
                 photoPaths = photoPaths,
                 filter = filter,
+                selectedLutId = selectedLutId,
+                lutIntensity = lutIntensity,
+                brightnessOffset = brightnessOffset,
                 stickers = stickers,
                 settingsRepository = settingsRepository,
                 templateRepository = templateRepository,
+                lutRepository = lutRepository,
+                stickerRepository = stickerRepository,
                 stickerStreamProvider = stickerStreamProvider,
                 composePhotoUseCase = composePhotoUseCase,
                 composeGifUseCase = composeGifUseCase,
+                composeMp4UseCase = composeMp4UseCase,
                 saveSessionUseCase = saveSessionUseCase,
                 saveToGalleryUseCase = saveToGalleryUseCase,
                 enqueueDriveUploadUseCase = enqueueDriveUploadUseCase,

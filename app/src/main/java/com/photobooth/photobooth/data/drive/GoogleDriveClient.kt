@@ -92,6 +92,14 @@ class GoogleDriveClient(
         }
     }
 
+    suspend fun ensurePublicFolderLink(
+        accessToken: String,
+        folderId: String
+    ): String = withContext(Dispatchers.IO) {
+        setAnyoneReaderPermission(accessToken, folderId)
+        "https://drive.google.com/drive/folders/$folderId?usp=sharing"
+    }
+
     /**
      * Creates a public shareable subfolder inside [parentFolderId] for bundling
      * a guest's Template + GIF + RAW photos under one QR link.

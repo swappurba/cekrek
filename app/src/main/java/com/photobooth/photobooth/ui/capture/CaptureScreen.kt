@@ -15,6 +15,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -46,6 +47,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
@@ -74,6 +76,7 @@ import com.photobooth.photobooth.ui.theme.ViewfinderDarkBg
 fun CaptureScreen(
     viewModel: CaptureViewModel,
     cameraController: CameraController,
+    slotAspectRatio: Float? = null,
     onCompleted: (List<String>) -> Unit,
     onBackHome: () -> Unit,
     modifier: Modifier = Modifier
@@ -123,11 +126,14 @@ fun CaptureScreen(
         }
     }
 
-    Box(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
             .background(ViewfinderDarkBg)
     ) {
+        val isShortLandscape = maxWidth > maxHeight && maxHeight < 520.dp
+        val isTablet = maxWidth >= 600.dp && maxHeight >= 520.dp
+
         if (activeBackend == CameraBackend.UVC) {
             AndroidView(
                 factory = { uvcTextureView },
@@ -140,23 +146,34 @@ fun CaptureScreen(
             )
         }
 
-        // Minimal viewfinder corner brackets when live camera is running
+        // Slot aspect-ratio framing guide + corner brackets when live camera is running
         if (uiState.phase != CapturePhase.ERROR) {
-            ViewfinderCornerGuides(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(24.dp)
-            )
+            if (uiState.settings.framingGuideEnabled && slotAspectRatio != null && slotAspectRatio > 0f) {
+                FramingGuideOverlay(
+                    targetAspect = slotAspectRatio,
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else {
+                ViewfinderCornerGuides(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(if (isShortLandscape) 16.dp else 24.dp)
+                )
+            }
         }
 
         // Top floating status pills during countdown, ready state, or strip inter-shot pause
         if (uiState.phase != CapturePhase.ERROR) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(if (isShortLandscape) 6.dp else 10.dp),
                 modifier = Modifier
                     .align(Alignment.TopCenter)
-                    .padding(top = 28.dp, start = 20.dp, end = 20.dp)
+                    .padding(
+                        top = if (isShortLandscape) 14.dp else 28.dp,
+                        start = 20.dp,
+                        end = 20.dp
+                    )
             ) {
                 if (uiState.displayTotalPhotos > 1) {
                     Surface(
@@ -174,7 +191,10 @@ fun CaptureScreen(
                                 fontWeight = FontWeight.Bold
                             ),
                             color = CekrekNavy,
-                            modifier = Modifier.padding(horizontal = 24.dp, vertical = 10.dp)
+                            modifier = Modifier.padding(
+                                horizontal = if (isShortLandscape) 18.dp else 24.dp,
+                                vertical = if (isShortLandscape) 6.dp else 10.dp
+                            )
                         )
                     }
                 }
@@ -190,7 +210,10 @@ fun CaptureScreen(
                             color = Color.White.copy(alpha = 0.18f),
                             shape = RoundedCornerShape(50)
                         )
-                        .padding(horizontal = 24.dp, vertical = 10.dp)
+                        .padding(
+                            horizontal = if (isShortLandscape) 18.dp else 24.dp,
+                            vertical = if (isShortLandscape) 6.dp else 10.dp
+                        )
                 ) {
                     Text(
                         text = stringResource(
@@ -203,7 +226,11 @@ fun CaptureScreen(
                                     R.string.capture_get_ready
                             }
                         ),
-                        style = MaterialTheme.typography.titleLarge,
+                        style = if (isShortLandscape) {
+                            MaterialTheme.typography.titleMedium
+                        } else {
+                            MaterialTheme.typography.titleLarge
+                        },
                         color = Color.White
                     )
                 }
@@ -213,10 +240,20 @@ fun CaptureScreen(
         // Crisp central studio countdown ring (3-2-1)
         val countdown = uiState.countdownValue
         if (uiState.phase == CapturePhase.COUNTDOWN && countdown != null) {
+            val ringSize = when {
+                isShortLandscape -> 132.dp
+                isTablet -> 208.dp
+                else -> 176.dp
+            }
+            val digitSize = when {
+                isShortLandscape -> 72.sp
+                isTablet -> 114.sp
+                else -> 96.sp
+            }
             Box(
                 modifier = Modifier
                     .align(Alignment.Center)
-                    .size(188.dp)
+                    .size(ringSize)
                     .background(
                         color = ViewfinderDarkBg.copy(alpha = 0.56f),
                         shape = CircleShape
@@ -240,7 +277,7 @@ fun CaptureScreen(
                     Text(
                         text = digit.toString(),
                         color = if (digit == 1) CekrekYellow else Color.White,
-                        fontSize = 104.sp,
+                        fontSize = digitSize,
                         fontWeight = FontWeight.ExtraBold
                     )
                 }
@@ -365,6 +402,55 @@ fun CaptureScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun FramingGuideOverlay(
+    targetAspect: Float,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier) {
+        val pad = 28.dp.toPx()
+        val availW = (size.width - pad * 2).coerceAtLeast(1f)
+        val availH = (size.height - pad * 2).coerceAtLeast(1f)
+
+        val guideW: Float
+        val guideH: Float
+        if (availW / availH > targetAspect) {
+            guideH = availH
+            guideW = guideH * targetAspect
+        } else {
+            guideW = availW
+            guideH = guideW / targetAspect
+        }
+
+        val left = (size.width - guideW) / 2f
+        val top = (size.height - guideH) / 2f
+        val right = left + guideW
+        val bottom = top + guideH
+
+        val scrim = Color.Black.copy(alpha = 0.45f)
+        drawRect(scrim, Offset.Zero, Size(size.width, top))
+        drawRect(scrim, Offset(0f, bottom), Size(size.width, size.height - bottom))
+        drawRect(scrim, Offset(0f, top), Size(left, guideH))
+        drawRect(scrim, Offset(right, top), Size(size.width - right, guideH))
+
+        val strokePx = 2.5.dp.toPx()
+        val armPx = 26.dp.toPx().coerceAtMost(minOf(guideW, guideH) * 0.25f)
+        val guideColor = Color.White.copy(alpha = 0.85f)
+
+        drawLine(guideColor, Offset(left, top), Offset(left + armPx, top), strokePx, StrokeCap.Round)
+        drawLine(guideColor, Offset(left, top), Offset(left, top + armPx), strokePx, StrokeCap.Round)
+
+        drawLine(guideColor, Offset(right - armPx, top), Offset(right, top), strokePx, StrokeCap.Round)
+        drawLine(guideColor, Offset(right, top), Offset(right, top + armPx), strokePx, StrokeCap.Round)
+
+        drawLine(guideColor, Offset(left, bottom), Offset(left + armPx, bottom), strokePx, StrokeCap.Round)
+        drawLine(guideColor, Offset(left, bottom - armPx), Offset(left, bottom), strokePx, StrokeCap.Round)
+
+        drawLine(guideColor, Offset(right - armPx, bottom), Offset(right, bottom), strokePx, StrokeCap.Round)
+        drawLine(guideColor, Offset(right, bottom - armPx), Offset(right, bottom), strokePx, StrokeCap.Round)
     }
 }
 

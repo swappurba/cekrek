@@ -25,8 +25,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Done
@@ -181,6 +183,7 @@ fun ResultScreen(
             .padding(20.dp)
     ) {
         val isLandscape = maxWidth > maxHeight
+        val isShortLandscape = maxHeight < 520.dp
 
         if (isLandscape) {
             Row(
@@ -199,18 +202,23 @@ fun ResultScreen(
                 ResultControlsColumn(
                     thankYouText = thankYouText,
                     uiState = uiState,
+                    compactLayout = isShortLandscape,
                     onSaveClick = handleSaveClick,
                     onPrintClick = viewModel::printPhoto,
                     onQrClick = { viewModel.openQrDownload(qrPageTitle, qrDownloadLink) },
                     onShareClick = handleShareClick,
                     onDoneClick = onDone,
-                    modifier = Modifier.weight(0.95f)
+                    modifier = Modifier
+                        .weight(0.95f)
+                        .widthIn(max = 480.dp)
+                        .verticalScroll(rememberScrollState())
                 )
             }
         } else {
+            val isCompactPhone = maxHeight < 680.dp
             Column(
                 modifier = Modifier.fillMaxSize(),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
+                verticalArrangement = Arrangement.spacedBy(if (isCompactPhone) 12.dp else 16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 FramedResultPrint(
@@ -218,18 +226,22 @@ fun ResultScreen(
                     gifImageLoader = gifImageLoader,
                     modifier = Modifier
                         .weight(1f)
+                        .widthIn(max = 640.dp)
                         .fillMaxWidth()
                 )
 
                 ResultControlsColumn(
                     thankYouText = thankYouText,
                     uiState = uiState,
+                    compactLayout = isCompactPhone,
                     onSaveClick = handleSaveClick,
                     onPrintClick = viewModel::printPhoto,
                     onQrClick = { viewModel.openQrDownload(qrPageTitle, qrDownloadLink) },
                     onShareClick = handleShareClick,
                     onDoneClick = onDone,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .widthIn(max = 520.dp)
+                        .fillMaxWidth()
                 )
             }
         }
@@ -339,6 +351,7 @@ private fun FramedResultPrint(
 private fun ResultControlsColumn(
     thankYouText: String,
     uiState: ResultUiState,
+    compactLayout: Boolean = false,
     onSaveClick: () -> Unit,
     onPrintClick: () -> Unit,
     onQrClick: () -> Unit,
@@ -346,6 +359,9 @@ private fun ResultControlsColumn(
     onDoneClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val primaryBtnMinH = if (compactLayout) 60.dp else 70.dp
+    val tileMinH = if (compactLayout) 62.dp else 72.dp
+
     Column(
         modifier = modifier,
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -353,7 +369,11 @@ private fun ResultControlsColumn(
     ) {
         Text(
             text = thankYouText,
-            style = MaterialTheme.typography.headlineMedium,
+            style = if (compactLayout) {
+                MaterialTheme.typography.titleLarge
+            } else {
+                MaterialTheme.typography.headlineMedium
+            },
             color = CekrekNavy,
             textAlign = TextAlign.Center
         )
@@ -377,7 +397,7 @@ private fun ResultControlsColumn(
             }
         }
 
-        Spacer(modifier = Modifier.height(14.dp))
+        Spacer(modifier = Modifier.height(if (compactLayout) 10.dp else 14.dp))
 
         // Primary CTA: Simpan ke Galeri
         Button(
@@ -395,7 +415,7 @@ private fun ResultControlsColumn(
             ),
             modifier = Modifier
                 .fillMaxWidth()
-                .defaultMinSize(minHeight = 72.dp)
+                .defaultMinSize(minHeight = primaryBtnMinH)
         ) {
             when {
                 uiState.isSaving -> {
@@ -453,24 +473,27 @@ private fun ResultControlsColumn(
             ResultUtilityTile(
                 icon = Icons.Rounded.Print,
                 label = stringResource(R.string.result_print_button),
+                minHeight = tileMinH,
                 onClick = onPrintClick,
                 modifier = Modifier.weight(1f)
             )
             ResultUtilityTile(
                 icon = Icons.Rounded.QrCode2,
                 label = stringResource(R.string.result_qr_button),
+                minHeight = tileMinH,
                 onClick = onQrClick,
                 modifier = Modifier.weight(1f)
             )
             ResultUtilityTile(
                 icon = Icons.Rounded.Share,
                 label = stringResource(R.string.result_share_button),
+                minHeight = tileMinH,
                 onClick = onShareClick,
                 modifier = Modifier.weight(1f)
             )
         }
 
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(if (compactLayout) 8.dp else 10.dp))
 
         OutlinedButton(
             onClick = onDoneClick,
@@ -482,7 +505,7 @@ private fun ResultControlsColumn(
             ),
             modifier = Modifier
                 .fillMaxWidth()
-                .defaultMinSize(minHeight = 72.dp)
+                .defaultMinSize(minHeight = primaryBtnMinH)
         ) {
             Icon(
                 imageVector = Icons.Rounded.Done,
@@ -518,6 +541,7 @@ private fun ResultControlsColumn(
 private fun ResultUtilityTile(
     icon: ImageVector,
     label: String,
+    minHeight: androidx.compose.ui.unit.Dp = 74.dp,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -530,7 +554,7 @@ private fun ResultUtilityTile(
             contentColor = CekrekNavy
         ),
         contentPadding = PaddingValues(horizontal = 6.dp, vertical = 10.dp),
-        modifier = modifier.defaultMinSize(minHeight = 74.dp)
+        modifier = modifier.defaultMinSize(minHeight = minHeight)
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -557,7 +581,7 @@ private fun ResultUtilityTile(
 }
 
 @Composable
-private fun QrDownloadDialog(
+fun QrDownloadDialog(
     qrState: QrDialogState,
     onClose: () -> Unit
 ) {
@@ -569,120 +593,135 @@ private fun QrDownloadDialog(
             shadowElevation = 8.dp,
             modifier = Modifier.widthIn(max = 460.dp)
         ) {
-            Column(
-                modifier = Modifier.padding(24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-                Text(
-                    text = stringResource(R.string.result_qr_title),
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = CekrekNavy,
-                    textAlign = TextAlign.Center
-                )
+            BoxWithConstraints {
+                val qrBoxSize = if (maxHeight < 520.dp) 180.dp else 240.dp
+                Column(
+                    modifier = Modifier
+                        .verticalScroll(rememberScrollState())
+                        .padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.result_qr_title),
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = CekrekNavy,
+                        textAlign = TextAlign.Center
+                    )
 
-                when (qrState) {
-                    QrDialogState.Loading -> {
-                        CircularProgressIndicator(
-                            color = CekrekCoral,
-                            trackColor = StudioSoftSurface,
-                            modifier = Modifier.size(56.dp)
-                        )
-                    }
-
-                    QrDialogState.NoNetwork -> {
-                        Box(
-                            modifier = Modifier
-                                .size(72.dp)
-                                .background(ErrorCoral.copy(alpha = 0.12f), CircleShape),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.WifiOff,
-                                contentDescription = null,
-                                tint = ErrorCoral,
-                                modifier = Modifier.size(36.dp)
+                    when (qrState) {
+                        QrDialogState.Loading -> {
+                            CircularProgressIndicator(
+                                color = CekrekCoral,
+                                trackColor = StudioSoftSurface,
+                                modifier = Modifier.size(56.dp)
                             )
                         }
-                        Text(
-                            text = stringResource(R.string.result_qr_no_network),
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MutedSlate,
-                            textAlign = TextAlign.Center
-                        )
-                    }
 
-                    is QrDialogState.Ready -> {
-                        Box(
-                            modifier = Modifier
-                                .background(
-                                    color = if (qrState.isGoogleDriveLink) {
-                                        SuccessGreen.copy(alpha = 0.12f)
-                                    } else {
-                                        StudioSoftSurface
-                                    },
-                                    shape = RoundedCornerShape(50)
+                        QrDialogState.NoNetwork -> {
+                            Box(
+                                modifier = Modifier
+                                    .size(72.dp)
+                                    .background(ErrorCoral.copy(alpha = 0.12f), CircleShape),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.WifiOff,
+                                    contentDescription = null,
+                                    tint = ErrorCoral,
+                                    modifier = Modifier.size(36.dp)
                                 )
-                                .padding(horizontal = 16.dp, vertical = 6.dp)
-                        ) {
+                            }
+                            Text(
+                                text = stringResource(R.string.result_qr_no_network),
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MutedSlate,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+
+                        is QrDialogState.Ready -> {
+                            Box(
+                                modifier = Modifier
+                                    .background(
+                                        color = if (qrState.isGoogleDriveLink) {
+                                            SuccessGreen.copy(alpha = 0.12f)
+                                        } else {
+                                            StudioSoftSurface
+                                        },
+                                        shape = RoundedCornerShape(50)
+                                    )
+                                    .padding(horizontal = 16.dp, vertical = 6.dp)
+                            ) {
+                                Text(
+                                    text = stringResource(
+                                        if (qrState.isGoogleDriveLink) {
+                                            R.string.result_qr_drive_badge
+                                        } else {
+                                            R.string.result_qr_local_badge
+                                        }
+                                    ),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = if (qrState.isGoogleDriveLink) SuccessGreen else CekrekNavy
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .size(qrBoxSize)
+                                    .background(Color.White, RoundedCornerShape(20.dp))
+                                    .border(1.dp, StudioBorder, RoundedCornerShape(20.dp))
+                                    .padding(14.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Image(
+                                    bitmap = qrState.qrBitmap.asImageBitmap(),
+                                    contentDescription = stringResource(R.string.result_qr_title),
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
                             Text(
                                 text = stringResource(
                                     if (qrState.isGoogleDriveLink) {
-                                        R.string.result_qr_drive_badge
+                                        R.string.result_qr_drive_instruction
                                     } else {
-                                        R.string.result_qr_local_badge
+                                        R.string.result_qr_instruction
                                     }
                                 ),
-                                style = MaterialTheme.typography.labelLarge,
-                                color = if (qrState.isGoogleDriveLink) SuccessGreen else CekrekNavy
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MutedSlate,
+                                textAlign = TextAlign.Center
                             )
+                            if (qrState.isGoogleDriveLink) {
+                                Text(
+                                    text = qrState.url,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = CekrekNavy.copy(alpha = 0.7f),
+                                    textAlign = TextAlign.Center,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
-                        Box(
-                            modifier = Modifier
-                                .size(250.dp)
-                                .background(Color.White, RoundedCornerShape(20.dp))
-                                .border(1.dp, StudioBorder, RoundedCornerShape(20.dp))
-                                .padding(14.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Image(
-                                bitmap = qrState.qrBitmap.asImageBitmap(),
-                                contentDescription = stringResource(R.string.result_qr_title),
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        }
+                    }
+
+                    Button(
+                        onClick = onClose,
+                        shape = RoundedCornerShape(18.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = CekrekCoral,
+                            contentColor = Color.White
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 64.dp)
+                    ) {
                         Text(
-                            text = stringResource(
-                                if (qrState.isGoogleDriveLink) {
-                                    R.string.result_qr_drive_instruction
-                                } else {
-                                    R.string.result_qr_instruction
-                                }
-                            ),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MutedSlate,
-                            textAlign = TextAlign.Center
+                            text = stringResource(R.string.result_qr_close_button),
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
-                }
-
-                Button(
-                    onClick = onClose,
-                    shape = RoundedCornerShape(18.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = CekrekCoral,
-                        contentColor = Color.White
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .defaultMinSize(minHeight = 72.dp)
-                ) {
-                    Text(
-                        text = stringResource(R.string.result_qr_close_button),
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        maxLines = 1,
-                        softWrap = false
-                    )
                 }
             }
         }

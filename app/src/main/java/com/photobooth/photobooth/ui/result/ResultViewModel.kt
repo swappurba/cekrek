@@ -74,6 +74,8 @@ class ResultViewModel(
     @Volatile
     private var latestDriveWebLink: String? = null
 
+    private var hasAutoPrinted = false
+
     init {
         viewModelScope.launch {
             val loaded = settingsRepository.settings.first()
@@ -85,6 +87,10 @@ class ResultViewModel(
                 )
             }
             restartIdleTimer()
+            if (loaded.autoPrintEnabled && !hasAutoPrinted) {
+                hasAutoPrinted = true
+                printPhoto()
+            }
         }
 
         if (sessionId > 0L) {
@@ -105,8 +111,8 @@ class ResultViewModel(
                         }
                     }
 
-                    val link = session?.driveWebLink?.takeIf { it.isNotBlank() }
-                    latestDriveWebLink = link
+                    val link = currentSettings.resolvePreferredDriveUrl(session?.driveWebLink)
+                    latestDriveWebLink = session?.driveWebLink?.takeIf { it.isNotBlank() }
 
                     // If the guest already opened QR Download on local/offline mode and Drive
                     // finishes uploading in the background, upgrade the QR seamlessly.
@@ -171,6 +177,7 @@ class ResultViewModel(
                 buildList {
                     add(File(resultFilePath))
                     session.companionGifPath?.let { add(File(it)) }
+                    session.companionMp4Path?.let { add(File(it)) }
                     session.rawPaths.forEach { add(File(it)) }
                 }.filter { it.exists() }.distinctBy { it.absolutePath }
             } else {
@@ -253,12 +260,15 @@ class ResultViewModel(
         pauseIdleTimer()
         _uiState.update { it.copy(qrDialogState = QrDialogState.Loading) }
         viewModelScope.launch {
-            val driveLink = latestDriveWebLink
+            val freshSettings = settingsRepository.settings.first()
+            currentSettings = freshSettings
+            val sessionDriveLink = latestDriveWebLink
                 ?: if (sessionId > 0L) {
-                    sessionRepository.getSession(sessionId)?.driveWebLink?.takeIf { it.isNotBlank() }
+                    sessionRepository.getSession(sessionId)?.driveWebLink
                 } else {
                     null
                 }
+            val driveLink = freshSettings.resolvePreferredDriveUrl(sessionDriveLink)
 
             if (driveLink != null) {
                 val bitmap = QrCodeGenerator.generateQrBitmap(driveLink, sizePx = 512)

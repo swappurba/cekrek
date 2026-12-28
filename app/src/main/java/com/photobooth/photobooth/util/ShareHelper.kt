@@ -17,8 +17,11 @@ object ShareHelper {
             "${context.packageName}.fileprovider",
             resultFile
         )
-        val isGif = resultFile.extension.equals("gif", ignoreCase = true)
-        val mimeType = if (isGif) "image/gif" else "image/jpeg"
+        val mimeType = when (resultFile.extension.lowercase()) {
+            "mp4" -> "video/mp4"
+            "gif" -> "image/gif"
+            else -> "image/jpeg"
+        }
         val sendIntent = Intent(Intent.ACTION_SEND).apply {
             type = mimeType
             putExtra(Intent.EXTRA_STREAM, uri)

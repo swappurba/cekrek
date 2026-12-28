@@ -89,6 +89,11 @@ class DriveUploadWorker(
             }
         }
 
+        if (!settings.driveFolderWebLink.contains(folderId)) {
+            val folderWebLink = driveClient.ensurePublicFolderLink(accessToken, folderId)
+            settingsRepository.updateDriveFolderWebLink(folderWebLink)
+        }
+
         var shouldRetry = false
         val stampFmt = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US)
 
@@ -96,6 +101,7 @@ class DriveUploadWorker(
             val bundleFiles = buildList {
                 add(File(session.resultPath))
                 session.companionGifPath?.let { add(File(it)) }
+                session.companionMp4Path?.let { add(File(it)) }
                 session.rawPaths.forEach { add(File(it)) }
             }.filter { it.exists() }.distinctBy { it.absolutePath }
 
@@ -181,10 +187,10 @@ class DriveUploadWorker(
     }
 
     private fun mimeTypeFor(file: File): String {
-        return if (file.extension.equals("gif", ignoreCase = true)) {
-            "image/gif"
-        } else {
-            "image/jpeg"
+        return when (file.extension.lowercase()) {
+            "mp4" -> "video/mp4"
+            "gif" -> "image/gif"
+            else -> "image/jpeg"
         }
     }
 

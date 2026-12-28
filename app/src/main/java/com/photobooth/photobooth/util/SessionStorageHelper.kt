@@ -20,6 +20,9 @@ class SessionStorageHelper(private val context: Context) {
     private val rawDir: File
         get() = File(context.filesDir, "raw").apply { mkdirs() }
 
+    private val brandingDir: File
+        get() = File(context.filesDir, "branding").apply { mkdirs() }
+
     fun createSessionStamp(): String {
         val formatter = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US)
         return formatter.format(Date())
@@ -33,6 +36,16 @@ class SessionStorageHelper(private val context: Context) {
         val ext = if (isGif) "gif" else "jpg"
         val resolvedName = fileName ?: "photobooth_${System.currentTimeMillis()}.$ext"
         return File(resultsDir, resolvedName)
+    }
+
+    fun saveHomeBannerFile(bytes: ByteArray): File {
+        val dest = File(brandingDir, "home_banner.jpg")
+        dest.writeBytes(bytes)
+        return dest
+    }
+
+    fun clearHomeBannerFile() {
+        File(brandingDir, "home_banner.jpg").delete()
     }
 
     suspend fun saveRawCopies(

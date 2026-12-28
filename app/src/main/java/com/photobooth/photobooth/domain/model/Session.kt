@@ -15,6 +15,7 @@ data class Session(
     val resultPath: String,
     val photoPaths: List<String>,
     val companionGifPath: String? = null,
+    val companionMp4Path: String? = null,
     val rawPaths: List<String> = emptyList(),
     val autoSavedToGallery: Boolean = false,
     val printed: Boolean = false,

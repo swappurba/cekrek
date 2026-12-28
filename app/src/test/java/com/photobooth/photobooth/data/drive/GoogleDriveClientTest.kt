@@ -1,10 +1,13 @@
 package com.photobooth.photobooth.data.drive
 
+import com.photobooth.photobooth.data.settings.PhotoboothSettings
+import com.photobooth.photobooth.data.settings.SettingsRepository
 import kotlinx.coroutines.test.runTest
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -122,5 +125,49 @@ class GoogleDriveClientTest {
         assertTrue(body.contains("Sesi_20261215"))
         val permReq = server.takeRequest()
         assertTrue(permReq.path!!.contains("/drive/v3/files/sess-folder-55/permissions"))
+    }
+
+    @Test
+    fun `ensurePublicFolderLink sets anyone permission and returns sharing folder link`() = runTest {
+        server.enqueue(MockResponse().setResponseCode(200).setBody("""{"id":"anyone"}"""))
+
+        val link = client.ensurePublicFolderLink("token-abc", "root-folder-9")
+
+        assertEquals("https://drive.google.com/drive/folders/root-folder-9?usp=sharing", link)
+        val permReq = server.takeRequest()
+        assertTrue(permReq.path!!.contains("/drive/v3/files/root-folder-9/permissions"))
+        assertTrue(permReq.body.readUtf8().contains("anyone"))
+    }
+
+    @Test
+    fun `resolvePreferredDriveUrl prioritizes admin custom url then session link then root folder link`() {
+        val customAndSession = PhotoboothSettings(
+            driveCustomUrl = "https://drive.google.com/drive/folders/admin-custom",
+            driveFolderWebLink = "https://drive.google.com/drive/folders/root-auto"
+        )
+        assertEquals(
+            "https://drive.google.com/drive/folders/admin-custom",
+            customAndSession.resolvePreferredDriveUrl("https://drive.google.com/file/d/sess-1/view")
+        )
+
+        val sessionAndRoot = PhotoboothSettings(
+            driveCustomUrl = "",
+            driveFolderWebLink = "https://drive.google.com/drive/folders/root-auto"
+        )
+        assertEquals(
+            "https://drive.google.com/file/d/sess-1/view",
+            sessionAndRoot.resolvePreferredDriveUrl("https://drive.google.com/file/d/sess-1/view")
+        )
+        assertEquals(
+            "https://drive.google.com/drive/folders/root-auto",
+            sessionAndRoot.resolvePreferredDriveUrl(null)
+        )
+
+        assertNull(PhotoboothSettings().resolvePreferredDriveUrl(null))
+        assertEquals(
+            "https://drive.google.com/drive/folders/abc",
+            SettingsRepository.normalizeDriveUrl("  drive.google.com/drive/folders/abc  ")
+        )
+        assertEquals("", SettingsRepository.normalizeDriveUrl("   "))
     }
 }

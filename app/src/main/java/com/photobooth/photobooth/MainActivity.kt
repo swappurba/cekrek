@@ -40,17 +40,22 @@ import androidx.navigation.navArgument
 import com.photobooth.photobooth.camera.CameraController
 import com.photobooth.photobooth.data.db.PhotoboothDatabase
 import com.photobooth.photobooth.data.drive.GoogleDriveAuthManager
+import com.photobooth.photobooth.data.repository.LutRepository
 import com.photobooth.photobooth.data.repository.SessionRepository
+import com.photobooth.photobooth.data.repository.StickerRepository
 import com.photobooth.photobooth.data.repository.TemplateRepository
 import com.photobooth.photobooth.data.settings.CameraFacing
 import com.photobooth.photobooth.data.settings.PhotoboothSettings
 import com.photobooth.photobooth.data.settings.SettingsRepository
 import com.photobooth.photobooth.domain.model.CaptureMode
+import com.photobooth.photobooth.domain.model.LutFilter
 import com.photobooth.photobooth.domain.model.PhotoFilter
 import com.photobooth.photobooth.domain.model.PlacedSticker
 import com.photobooth.photobooth.domain.model.StickerAsset
+import com.photobooth.photobooth.domain.model.StickerOption
 import com.photobooth.photobooth.domain.model.Template
 import com.photobooth.photobooth.domain.usecase.ComposeGifUseCase
+import com.photobooth.photobooth.domain.usecase.ComposeMp4UseCase
 import com.photobooth.photobooth.domain.usecase.ComposePhotoUseCase
 import com.photobooth.photobooth.domain.usecase.EnqueueDriveUploadUseCase
 import com.photobooth.photobooth.domain.usecase.SaveSessionUseCase
@@ -72,8 +77,10 @@ import com.photobooth.photobooth.ui.review.ReviewScreen
 import com.photobooth.photobooth.ui.template.TemplateScreen
 import com.photobooth.photobooth.ui.template.TemplateViewModel
 import com.photobooth.photobooth.ui.theme.PhotoboothTheme
+import com.photobooth.photobooth.util.LutApplier
 import com.photobooth.photobooth.util.SessionStorageHelper
 import com.photobooth.photobooth.util.StorageHelper
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -81,7 +88,11 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import java.util.UUID
 
 class MainActivity : ComponentActivity() {
@@ -101,9 +112,12 @@ class MainActivity : ComponentActivity() {
         val database = PhotoboothDatabase.getInstance(applicationContext)
         val settingsRepository = SettingsRepository(applicationContext)
         val templateRepository = TemplateRepository(applicationContext)
+        val lutRepository = LutRepository(applicationContext)
+        val stickerRepository = StickerRepository(applicationContext)
         val sessionRepository = SessionRepository(database.sessionDao())
         val composePhotoUseCase = ComposePhotoUseCase()
         val composeGifUseCase = ComposeGifUseCase(composePhotoUseCase)
+        val composeMp4UseCase = ComposeMp4UseCase(composePhotoUseCase)
         val saveSessionUseCase = SaveSessionUseCase(sessionRepository)
         val enqueueDriveUploadUseCase = EnqueueDriveUploadUseCase(applicationContext)
         val driveAuthManager = GoogleDriveAuthManager(applicationContext)
@@ -132,9 +146,12 @@ class MainActivity : ComponentActivity() {
                 PhotoboothApp(
                     settingsRepository = settingsRepository,
                     templateRepository = templateRepository,
+                    lutRepository = lutRepository,
+                    stickerRepository = stickerRepository,
                     sessionRepository = sessionRepository,
                     composePhotoUseCase = composePhotoUseCase,
                     composeGifUseCase = composeGifUseCase,
+                    composeMp4UseCase = composeMp4UseCase,
                     saveSessionUseCase = saveSessionUseCase,
                     enqueueDriveUploadUseCase = enqueueDriveUploadUseCase,
                     driveAuthManager = driveAuthManager,
@@ -173,6 +190,9 @@ data class SessionDraft(
     val capturedPhotoPaths: List<String> = emptyList(),
     val retakeIndex: Int? = null,
     val selectedFilter: PhotoFilter = PhotoFilter.NONE,
+    val selectedLutId: String? = null,
+    val lutIntensity: Float = 1f,
+    val brightnessOffset: Float = 0f,
     val placedStickers: List<PlacedSticker> = emptyList()
 )
 
@@ -188,6 +208,9 @@ class SessionFlowViewModel : ViewModel() {
                 capturedPhotoPaths = emptyList(),
                 retakeIndex = null,
                 selectedFilter = PhotoFilter.NONE,
+                selectedLutId = null,
+                lutIntensity = 1f,
+                brightnessOffset = 0f,
                 placedStickers = emptyList()
             )
         }
@@ -200,6 +223,9 @@ class SessionFlowViewModel : ViewModel() {
                 capturedPhotoPaths = emptyList(),
                 retakeIndex = null,
                 selectedFilter = PhotoFilter.NONE,
+                selectedLutId = null,
+                lutIntensity = 1f,
+                brightnessOffset = 0f,
                 placedStickers = emptyList()
             )
         }
@@ -224,7 +250,19 @@ class SessionFlowViewModel : ViewModel() {
     }
 
     fun selectFilter(filter: PhotoFilter) {
-        _draft.update { it.copy(selectedFilter = filter) }
+        _draft.update { it.copy(selectedFilter = filter, selectedLutId = null) }
+    }
+
+    fun selectLut(lutId: String) {
+        _draft.update { it.copy(selectedLutId = lutId, selectedFilter = PhotoFilter.NONE) }
+    }
+
+    fun setLutIntensity(intensity: Float) {
+        _draft.update { it.copy(lutIntensity = intensity.coerceIn(0.2f, 1f)) }
+    }
+
+    fun setBrightnessOffset(offset: Float) {
+        _draft.update { it.copy(brightnessOffset = offset.coerceIn(-30f, 45f)) }
     }
 
     fun addSticker(asset: StickerAsset) {
@@ -232,6 +270,22 @@ class SessionFlowViewModel : ViewModel() {
         val sticker = PlacedSticker(
             id = UUID.randomUUID().toString(),
             asset = asset,
+            normalizedX = (0.35f + offsetIndex * 0.1f).coerceIn(0.15f, 0.85f),
+            normalizedY = (0.28f + offsetIndex * 0.08f).coerceIn(0.15f, 0.85f)
+        )
+        _draft.update { it.copy(placedStickers = it.placedStickers + sticker) }
+    }
+
+    fun addStickerOption(option: StickerOption) {
+        val offsetIndex = _draft.value.placedStickers.size % 4
+        val bundledAsset = StickerAsset.entries.firstOrNull {
+            option.sourceUri == "asset:${it.assetPath}"
+        }
+        val sticker = PlacedSticker(
+            id = UUID.randomUUID().toString(),
+            asset = bundledAsset,
+            sourceUri = option.sourceUri,
+            coilModel = option.coilModel,
             normalizedX = (0.35f + offsetIndex * 0.1f).coerceIn(0.15f, 0.85f),
             normalizedY = (0.28f + offsetIndex * 0.08f).coerceIn(0.15f, 0.85f)
         )
@@ -280,6 +334,9 @@ class SessionFlowViewModel : ViewModel() {
                 capturedPhotoPaths = emptyList(),
                 retakeIndex = null,
                 selectedFilter = PhotoFilter.NONE,
+                selectedLutId = null,
+                lutIntensity = 1f,
+                brightnessOffset = 0f,
                 placedStickers = emptyList()
             )
         }
@@ -309,9 +366,12 @@ private object Routes {
 private fun PhotoboothApp(
     settingsRepository: SettingsRepository,
     templateRepository: TemplateRepository,
+    lutRepository: LutRepository,
+    stickerRepository: StickerRepository,
     sessionRepository: SessionRepository,
     composePhotoUseCase: ComposePhotoUseCase,
     composeGifUseCase: ComposeGifUseCase,
+    composeMp4UseCase: ComposeMp4UseCase,
     saveSessionUseCase: SaveSessionUseCase,
     enqueueDriveUploadUseCase: EnqueueDriveUploadUseCase,
     driveAuthManager: GoogleDriveAuthManager,
@@ -392,9 +452,26 @@ private fun PhotoboothApp(
     val settings by settingsRepository.settings.collectAsStateWithLifecycle(
         initialValue = PhotoboothSettings()
     )
+    val allSessions by sessionRepository.observeSessions().collectAsStateWithLifecycle(
+        initialValue = emptyList()
+    )
+    val todayDayKey = remember(allSessions.size) {
+        SimpleDateFormat("yyyyMMdd", Locale.US).format(Date())
+    }
+    val todaySessionCount = remember(allSessions, todayDayKey) {
+        val formatter = SimpleDateFormat("yyyyMMdd", Locale.US)
+        allSessions.count { formatter.format(Date(it.createdAt)) == todayDayKey }
+    }
 
     var showAdminPinDialog by remember { mutableStateOf(false) }
     var showStorageBlockedDialog by remember { mutableStateOf(false) }
+    var showQuotaReachedDialog by remember { mutableStateOf(false) }
+    var showVoucherDialog by remember { mutableStateOf(false) }
+
+    val startNewSession = {
+        sessionFlowViewModel.reset()
+        navController.navigate(Routes.MODE)
+    }
 
     NavHost(
         navController = navController,
@@ -402,14 +479,29 @@ private fun PhotoboothApp(
     ) {
         composable(Routes.HOME) {
             HomeScreen(
+                homeBannerPath = settings.homeBannerPath,
                 showStorageBlockedDialog = showStorageBlockedDialog,
+                showQuotaReachedDialog = showQuotaReachedDialog,
+                maxDailySessions = settings.maxDailySessions,
+                showVoucherDialog = showVoucherDialog,
+                expectedVoucherCode = settings.sessionVoucherCode,
                 onDismissStorageDialog = { showStorageBlockedDialog = false },
+                onDismissQuotaDialog = { showQuotaReachedDialog = false },
+                onDismissVoucherDialog = { showVoucherDialog = false },
+                onVoucherVerified = {
+                    showVoucherDialog = false
+                    startNewSession()
+                },
                 onStartSession = {
-                    if (storageHelper.isStorageCriticallyLow()) {
-                        showStorageBlockedDialog = true
-                    } else {
-                        sessionFlowViewModel.reset()
-                        navController.navigate(Routes.MODE)
+                    when {
+                        storageHelper.isStorageCriticallyLow() -> showStorageBlockedDialog = true
+                        settings.maxDailySessions > 0 &&
+                            todaySessionCount >= settings.maxDailySessions ->
+                            showQuotaReachedDialog = true
+                        settings.sessionVoucherEnabled &&
+                            settings.sessionVoucherCode.isNotBlank() ->
+                            showVoucherDialog = true
+                        else -> startNewSession()
                     }
                 },
                 onOpenAdminPin = {
@@ -477,9 +569,21 @@ private fun PhotoboothApp(
                     storageHelper = sessionStorageHelper
                 )
             )
+            val targetSlot = sessionDraft.template?.slots?.let { slots ->
+                if (retakeIndex != null && retakeIndex in slots.indices) {
+                    slots[retakeIndex]
+                } else {
+                    slots.firstOrNull()
+                }
+            }
+            val slotAspectRatio = targetSlot?.takeIf { it.height > 0 }?.let {
+                it.width.toFloat() / it.height.toFloat()
+            }
+
             CaptureScreen(
                 viewModel = captureViewModel,
                 cameraController = cameraController,
+                slotAspectRatio = slotAspectRatio,
                 onCompleted = { photoPaths ->
                     sessionFlowViewModel.applyCapturedPhotos(photoPaths)
                     navController.navigate(Routes.REVIEW) {
@@ -502,14 +606,55 @@ private fun PhotoboothApp(
         composable(Routes.REVIEW) {
             val mirrorPreview =
                 settings.cameraFacing == CameraFacing.FRONT && settings.mirrorPreview
+            var availableLuts by remember { mutableStateOf<List<LutFilter>>(emptyList()) }
+            var availableStickers by remember { mutableStateOf<List<StickerOption>>(emptyList()) }
+            LaunchedEffect(Unit) {
+                availableLuts = lutRepository.loadAllLuts()
+                availableStickers = stickerRepository.loadAllStickers { asset ->
+                    context.getString(stickerAssetLabelRes(asset))
+                }
+            }
+            val lockedLut = availableLuts.firstOrNull { it.id == settings.lockedLutId }
+            val effectiveLutId = lockedLut?.id ?: sessionDraft.selectedLutId
             ReviewScreen(
                 mode = sessionDraft.mode,
                 photoPaths = sessionDraft.capturedPhotoPaths,
                 mirrorPreview = mirrorPreview,
                 selectedFilter = sessionDraft.selectedFilter,
-                placedStickers = sessionDraft.placedStickers,
+                availableLuts = availableLuts,
+                selectedLutId = effectiveLutId,
+                lockedLutName = lockedLut?.name,
+                lutIntensity = sessionDraft.lutIntensity,
+                brightnessOffset = sessionDraft.brightnessOffset,
                 onSelectFilter = sessionFlowViewModel::selectFilter,
+                onSelectLut = sessionFlowViewModel::selectLut,
+                onChangeLutIntensity = sessionFlowViewModel::setLutIntensity,
+                onChangeBrightness = sessionFlowViewModel::setBrightnessOffset,
+                renderLutPreview = { photoPath, lutId, intensity, brightness ->
+                    withContext(Dispatchers.Default) {
+                        val lut = lutRepository.loadLut3D(lutId) ?: return@withContext null
+                        val decoded = composePhotoUseCase.decodeOrientedBitmap(
+                            file = File(photoPath),
+                            reqWidth = 900,
+                            reqHeight = 900,
+                            mirrorHorizontally = false
+                        )
+                        try {
+                            LutApplier.applyToBitmap(
+                                source = decoded,
+                                lut = lut,
+                                intensity = intensity,
+                                brightnessOffset = brightness
+                            )
+                        } finally {
+                            decoded.recycle()
+                        }
+                    }
+                },
+                availableStickers = availableStickers,
+                placedStickers = sessionDraft.placedStickers,
                 onAddSticker = sessionFlowViewModel::addSticker,
+                onAddStickerOption = sessionFlowViewModel::addStickerOption,
                 onMoveSticker = sessionFlowViewModel::moveSticker,
                 onRemoveSticker = sessionFlowViewModel::removeSticker,
                 onClearStickers = sessionFlowViewModel::clearStickers,
@@ -544,14 +689,20 @@ private fun PhotoboothApp(
                     template = template,
                     photoPaths = sessionDraft.capturedPhotoPaths,
                     filter = sessionDraft.selectedFilter,
+                    selectedLutId = sessionDraft.selectedLutId,
+                    lutIntensity = sessionDraft.lutIntensity,
+                    brightnessOffset = sessionDraft.brightnessOffset,
                     stickers = sessionDraft.placedStickers,
                     settingsRepository = settingsRepository,
                     templateRepository = templateRepository,
+                    lutRepository = lutRepository,
+                    stickerRepository = stickerRepository,
                     stickerStreamProvider = { asset ->
                         context.applicationContext.assets.open(asset.assetPath)
                     },
                     composePhotoUseCase = composePhotoUseCase,
                     composeGifUseCase = composeGifUseCase,
+                    composeMp4UseCase = composeMp4UseCase,
                     saveSessionUseCase = saveSessionUseCase,
                     saveToGalleryUseCase = saveToGalleryUseCase,
                     enqueueDriveUploadUseCase = enqueueDriveUploadUseCase,
@@ -603,11 +754,16 @@ private fun PhotoboothApp(
         composable(Routes.ADMIN) {
             val adminViewModel: AdminViewModel = viewModel(
                 factory = AdminViewModel.Factory(
+                    appContext = context.applicationContext,
                     templateRepository = templateRepository,
+                    lutRepository = lutRepository,
+                    stickerRepository = stickerRepository,
                     settingsRepository = settingsRepository,
                     sessionRepository = sessionRepository,
                     driveAuthManager = driveAuthManager,
                     enqueueDriveUploadUseCase = enqueueDriveUploadUseCase,
+                    printHelper = printHelper,
+                    sessionStorageHelper = sessionStorageHelper,
                     storageHelper = storageHelper
                 )
             )
@@ -635,3 +791,11 @@ private fun PhotoboothApp(
 }
 
 private const val GIF_FRAME_COUNT = 4
+
+private fun stickerAssetLabelRes(asset: StickerAsset): Int = when (asset) {
+    StickerAsset.CROWN -> R.string.review_sticker_crown
+    StickerAsset.GLASSES -> R.string.review_sticker_glasses
+    StickerAsset.HEART -> R.string.review_sticker_heart
+    StickerAsset.STAR -> R.string.review_sticker_star
+    StickerAsset.PARTY_HAT -> R.string.review_sticker_party_hat
+}

@@ -5,19 +5,24 @@
     <!-- Layar Home -->
     <string name="home_title">Cekrek</string>
     <string name="home_touch_to_start">Sentuh untuk Mulai</string>
-    <string name="home_subtitle">Siap bergaya? Ketuk layar di mana saja</string>
+    <string name="home_subtitle">Ketuk di mana saja untuk mulai berfoto</string>
     <string name="home_storage_full_title">Penyimpanan Hampir Penuh</string>
     <string name="home_storage_full_message">Sisa ruang penyimpanan kurang dari 100 MB. Sesi baru diblokir sementara. Hubungi operator di menu Admin.</string>
     <string name="home_ok_button">Mengerti</string>
+    <string name="home_quota_reached_title">Kuota Sesi Hari Ini Penuh</string>
+    <string name="home_quota_reached_message">Batas %1$d sesi hari ini sudah tercapai. Silakan hubungi operator booth.</string>
+    <string name="home_voucher_title">Masukkan Kode Sesi</string>
+    <string name="home_voucher_subtitle">Masukkan kode voucher dari operator untuk mulai berfoto</string>
+    <string name="home_voucher_wrong">Kode voucher salah. Silakan coba lagi.</string>
 
     <!-- Layar Pilih Mode -->
     <string name="mode_screen_title">Pilih Mode Foto</string>
     <string name="mode_single_title">Foto Tunggal</string>
-    <string name="mode_single_desc">1 foto dengan bingkai pilihan</string>
+    <string name="mode_single_desc">1 foto penuh dengan bingkai pilihan</string>
     <string name="mode_strip_title">Strip</string>
-    <string name="mode_strip_desc">3 atau 4 foto dalam satu lembar</string>
+    <string name="mode_strip_desc">3 atau 4 foto kolase dalam satu lembar</string>
     <string name="mode_gif_title">GIF</string>
-    <string name="mode_gif_desc">4 frame cepat jadi animasi GIF</string>
+    <string name="mode_gif_desc">4 gaya berurutan jadi animasi seru</string>
     <string name="mode_back_button">Kembali</string>
 
     <!-- Layar Pilih Template -->
@@ -64,13 +69,16 @@
     <string name="review_filter_warm">Hangat</string>
     <string name="review_filter_cool">Sejuk</string>
     <string name="review_filter_vintage">Vintage</string>
+    <string name="review_lut_locked_badge">Filter Acara Aktif: %1$s</string>
+    <string name="review_lut_intensity_label">Kekuatan Filter: %1$d%%</string>
+    <string name="review_brightness_label">Kecerahan: %1$s</string>
     <string name="review_sticker_crown">Mahkota</string>
     <string name="review_sticker_glasses">Kacamata</string>
     <string name="review_sticker_heart">Hati</string>
     <string name="review_sticker_star">Bintang</string>
     <string name="review_sticker_party_hat">Topi Pesta</string>
-    <string name="review_sticker_clear">Hapus Semua Stiker</string>
-    <string name="review_sticker_drag_hint">Ketuk stiker untuk menambah, lalu geser posisinya pada foto</string>
+    <string name="review_sticker_clear">Hapus Semua</string>
+    <string name="review_sticker_drag_hint">Ketuk stiker di bawah, lalu geser posisinya pada foto</string>
 
     <!-- Layar Processing -->
     <string name="processing_title">Memproses Foto Anda…</string>
@@ -79,7 +87,7 @@
 
     <!-- Layar Result -->
     <string name="result_preview_description">Hasil foto Cekrek</string>
-    <string name="result_default_thank_you">Terima kasih sudah berfoto bersama kami!</string>
+    <string name="result_default_thank_you">Terima kasih sudah berfoto di Cekrek!</string>
     <string name="result_save_button">Simpan</string>
     <string name="result_saving_button">Menyimpan…</string>
     <string name="result_saved_button">Tersimpan</string>
@@ -88,24 +96,24 @@
     <string name="result_share_button">Bagikan</string>
     <string name="result_done_button">Selesai</string>
     <string name="result_saved_message">Foto berhasil disimpan ke galeri.</string>
-    <string name="result_auto_saved_bundle_message">RAW, Foto Template, &amp; GIF otomatis tersimpan ke galeri.</string>
-    <string name="result_auto_saved_raw_template_message">Foto RAW &amp; Template otomatis tersimpan ke galeri.</string>
+    <string name="result_auto_saved_bundle_message">Foto &amp; animasi otomatis tersimpan ke galeri.</string>
+    <string name="result_auto_saved_raw_template_message">Foto &amp; hasil bingkai otomatis tersimpan ke galeri.</string>
     <string name="result_save_error_message">Gagal menyimpan foto ke galeri. Silakan coba lagi.</string>
-    <string name="result_print_started">Permintaan cetak dikirim ke layanan cetak.</string>
+    <string name="result_print_started">Mengirim foto ke printer…</string>
     <string name="result_print_error_title">Printer Tidak Terhubung</string>
     <string name="result_print_error_message">Printer belum tersedia atau gagal mencetak. Pastikan printer menyala dan terhubung.</string>
     <string name="result_share_chooser_title">Bagikan Foto Cekrek</string>
     <string name="result_share_error_message">Gagal membuka menu bagikan foto.</string>
-    <string name="result_qr_title">Pindai QR untuk Unduh</string>
-    <string name="result_qr_instruction">Hubungkan HP Anda ke Wi-Fi atau Hotspot yang sama dengan perangkat ini, lalu pindai QR di atas.</string>
-    <string name="result_qr_drive_instruction">Pindai QR di atas dengan kamera HP Anda untuk mengunduh langsung dari Google Drive.</string>
+    <string name="result_qr_title">Unduh Foto via QR</string>
+    <string name="result_qr_instruction">Hubungkan HP ke Wi-Fi / Hotspot yang sama, lalu pindai QR di atas.</string>
+    <string name="result_qr_drive_instruction">Arahkan kamera HP ke QR di atas untuk membuka &amp; mengunduh foto di Google Drive.</string>
     <string name="result_qr_drive_badge">Tersimpan di Google Drive</string>
     <string name="result_qr_local_badge">Mode Wi-Fi Lokal</string>
-    <string name="result_qr_no_network">Perangkat belum terhubung ke Wi-Fi atau Hotspot. Aktifkan koneksi lokal terlebih dahulu.</string>
+    <string name="result_qr_no_network">Perangkat belum terhubung Wi-Fi atau Hotspot. Aktifkan koneksi lokal terlebih dahulu.</string>
     <string name="result_qr_close_button">Tutup</string>
     <string name="result_qr_page_title">Unduh Foto Cekrek</string>
     <string name="result_qr_download_link">Unduh Foto (JPG)</string>
-    <string name="result_idle_countdown">Kembali otomatis dalam %1$d detik</string>
+    <string name="result_idle_countdown">Kembali ke awal dalam %1$d detik</string>
 
     <!-- Masuk Admin (PIN) -->
     <string name="admin_pin_title">Akses Admin</string>
@@ -119,8 +127,10 @@
     <string name="admin_title">Menu Admin</string>
     <string name="admin_exit_button">Keluar</string>
     <string name="admin_storage_warning">Peringatan: Sisa penyimpanan %1$d MB (&lt; 100 MB). Sesi tamu baru diblokir.</string>
-    <string name="admin_storage_info">Sisa penyimpanan: %1$d MB</string>
+    <string name="admin_storage_info">Ruang tersisa: %1$d MB</string>
     <string name="admin_tab_templates">Template</string>
+    <string name="admin_tab_luts">LUT &amp; Stiker</string>
+    <string name="admin_tab_gallery">Galeri</string>
     <string name="admin_tab_session">Sesi</string>
     <string name="admin_tab_output">Output</string>
     <string name="admin_tab_stats">Statistik</string>
@@ -133,7 +143,7 @@
     <string name="admin_stats_shares">Jumlah Bagikan</string>
 
     <!-- Admin: Template -->
-    <string name="admin_template_import_button">Impor PNG Transparan</string>
+    <string name="admin_template_import_button">Impor Bingkai PNG</string>
     <string name="admin_template_name_prompt">Nama Template Baru</string>
     <string name="admin_template_name_hint">Contoh: Acara Pesta</string>
     <string name="admin_template_pick_png">Pilih File PNG</string>
@@ -158,6 +168,43 @@
     <string name="admin_slot_invalid">Nilai slot tidak valid. Lebar dan tinggi harus lebih dari 0.</string>
     <string name="admin_slot_preview_hint">Pratinjau Kanvas (%1$d × %2$d px)</string>
 
+    <!-- Admin: Filter LUT -->
+    <string name="admin_lut_import_button">Impor LUT (.cube / .png)</string>
+    <string name="admin_lut_name_prompt">Nama Filter LUT Baru</string>
+    <string name="admin_lut_name_hint">Contoh: Kodak Portra</string>
+    <string name="admin_lut_pick_file">Pilih File (.cube / .png)</string>
+    <string name="admin_lut_import_success">Filter LUT berhasil diimpor dan siap dipilih tamu.</string>
+    <string name="admin_lut_import_error">Gagal mengimpor LUT. Pastikan file .cube atau PNG LUT (Hald/Grid) valid.</string>
+    <string name="admin_lut_delete_success">Filter LUT dihapus.</string>
+    <string name="admin_lut_empty_hint">Belum ada LUT kustom. Impor file .cube (3D LUT) atau .png (Hald CLUT / Grid) agar tamu bisa memilihnya di layar Review.</string>
+    <string name="admin_lut_meta_format">%1$s • %2$d×%2$d×%2$d</string>
+    <string name="admin_lut_lock_button">Kunci Acara</string>
+    <string name="admin_lut_unlock_button">Terkunci (Buka)</string>
+    <string name="admin_lut_locked_msg">Filter acara dikunci ke LUT tersebut.</string>
+    <string name="admin_lut_unlocked_msg">Kunci filter LUT acara dibuka.</string>
+
+    <!-- Admin: Stiker Kustom & Banner Home -->
+    <string name="admin_sticker_section_title">Stiker Kustom Acara (PNG)</string>
+    <string name="admin_sticker_import_button">Impor Stiker PNG</string>
+    <string name="admin_sticker_name_prompt">Nama Stiker Baru</string>
+    <string name="admin_sticker_name_hint">Contoh: Logo Acara</string>
+    <string name="admin_sticker_import_success">Stiker kustom berhasil diimpor.</string>
+    <string name="admin_sticker_import_error">Gagal mengimpor stiker PNG.</string>
+    <string name="admin_sticker_delete_success">Stiker kustom dihapus.</string>
+    <string name="admin_banner_section_title">Latar Layar Utama (Opsional)</string>
+    <string name="admin_banner_pick_button">Pilih Gambar</string>
+    <string name="admin_banner_reset_button">Bawaan</string>
+    <string name="admin_banner_updated_msg">Background layar Home diperbarui.</string>
+    <string name="admin_banner_reset_msg">Background layar Home dikembalikan ke bawaan.</string>
+
+    <!-- Admin: Galeri Sesi & Cetak Ulang -->
+    <string name="admin_gallery_empty">Belum ada sesi foto tersimpan.</string>
+    <string name="admin_gallery_reprint_button">Cetak</string>
+    <string name="admin_gallery_qr_button">QR</string>
+    <string name="admin_gallery_printed_badge">Tercetak</string>
+    <string name="admin_gallery_drive_badge">Drive OK</string>
+    <string name="admin_gallery_print_error">Gagal mencetak foto. Pastikan printer siap dan terhubung.</string>
+
     <!-- Admin: Pengaturan Sesi -->
     <string name="admin_session_countdown">Hitungan Mundur (detik)</string>
     <string name="admin_session_photos">Jumlah Foto Strip Default</string>
@@ -167,17 +214,23 @@
     <string name="admin_camera_external">Eksternal (DSLR / Webcam)</string>
     <string name="admin_camera_external_hint">Mendukung Webcam USB dan kamera DSLR/Mirrorless lewat HDMI Capture Card atau mode USB Webcam via OTG.</string>
     <string name="admin_session_mirror">Cermin Preview Kamera</string>
-    <string name="admin_session_idle_timeout">Idle Timeout Result (detik)</string>
+    <string name="admin_session_sound">Suara Hitung Mundur &amp; Shutter</string>
+    <string name="admin_session_framing">Panduan Bingkai Rasio Kamera</string>
+    <string name="admin_session_idle_timeout">Timer Layar Hasil (detik)</string>
     <string name="admin_save_settings_button">Simpan Pengaturan</string>
     <string name="admin_settings_saved">Pengaturan berhasil disimpan.</string>
 
     <!-- Admin: Output -->
-    <string name="admin_output_folder">Nama Folder Simpan (Pictures)</string>
+    <string name="admin_output_folder">Folder Simpan di HP (Pictures)</string>
     <string name="admin_output_printer">Nama Printer</string>
     <string name="admin_output_printer_hint">Contoh: Canon SELPHY</string>
     <string name="admin_output_thank_you">Ucapan Terima Kasih</string>
-    <string name="admin_output_bundle_toggle">Simpan Otomatis RAW + Template + GIF</string>
-    <string name="admin_output_bundle_desc">Otomatis simpan ke Galeri HP &amp; Google Drive saat sesi selesai (GIF animasi otomatis dibuat pada mode Strip).</string>
+    <string name="admin_output_event_footer">Teks Footer Acara (Opsional)</string>
+    <string name="admin_output_event_footer_hint">Contoh: Wedding Andi &amp; Sari • 23 Des 2026</string>
+    <string name="admin_output_autoprint_toggle">Cetak Otomatis Setelah Foto Jadi</string>
+    <string name="admin_output_mp4_toggle">Ekspor Video Boomerang MP4 (Strip/GIF)</string>
+    <string name="admin_output_bundle_toggle">Simpan Otomatis Lengkap (RAW + Bingkai + GIF)</string>
+    <string name="admin_output_bundle_desc">Otomatis simpan ke Galeri HP &amp; Google Drive setelah foto selesai (GIF otomatis dibuat di mode Strip).</string>
     <string name="admin_drive_section_title">Auto Upload Google Drive</string>
     <string name="admin_drive_account_connected">Terhubung: %1$s</string>
     <string name="admin_drive_account_disconnected">Belum ada akun Google yang terhubung</string>
@@ -186,6 +239,10 @@
     <string name="admin_drive_auto_upload_toggle">Auto Upload Setiap Sesi Selesai</string>
     <string name="admin_drive_folder_label">Nama Folder Google Drive</string>
     <string name="admin_drive_folder_hint">Contoh: Photobooth Acara</string>
+    <string name="admin_drive_custom_url_label">Link Google Drive (Untuk QR Unduh)</string>
+    <string name="admin_drive_custom_url_hint">https://drive.google.com/drive/folders/...</string>
+    <string name="admin_drive_custom_url_desc">Jika diisi, QR Unduh tamu langsung membuka link Google Drive ini. Jika kosong, QR memakai link hasil upload Drive otomatis.</string>
+    <string name="admin_drive_resolved_folder_url">Link folder Drive otomatis: %1$s</string>
     <string name="admin_drive_queue_status">Antrean Upload: %1$d menunggu • %2$d gagal</string>
     <string name="admin_drive_retry_button">Unggah Ulang Sekarang</string>
     <string name="admin_drive_retry_started">Proses unggah ulang antrean dimulai.</string>
@@ -217,6 +274,11 @@
     <string name="admin_security_kiosk_desc">Kunci aplikasi agar tamu tidak dapat keluar ke layar utama perangkat.</string>
     <string name="admin_kiosk_enabled_msg">Mode kiosk penuh diaktifkan.</string>
     <string name="admin_kiosk_disabled_msg">Mode kiosk penuh dimatikan.</string>
+    <string name="admin_access_section_title">Kode Voucher &amp; Kuota Sesi Harian</string>
+    <string name="admin_access_voucher_toggle">Wajibkan Kode Voucher Sebelum Mulai</string>
+    <string name="admin_access_voucher_code">Kode Voucher (4–6 digit)</string>
+    <string name="admin_access_daily_quota">Batas Sesi Harian (0 = Tanpa Batas)</string>
+    <string name="admin_access_save_button">Simpan Aturan Akses</string>
 
     <!-- Template bawaan / fallback error -->
     <string name="template_error_message">Template foto tidak ditemukan atau rusak.</string>

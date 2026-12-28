@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -70,126 +72,156 @@ fun TemplateScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
-    Column(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
             .background(StudioPaperBg)
     ) {
-        Text(
-            text = stringResource(R.string.template_screen_title),
-            style = MaterialTheme.typography.headlineLarge,
-            color = CekrekNavy,
-            textAlign = TextAlign.Center,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 24.dp, bottom = 14.dp, start = 20.dp, end = 20.dp)
-        )
+        val isTablet = maxWidth >= 600.dp
+        val isShortLandscape = maxWidth > maxHeight && maxHeight < 520.dp
 
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp),
-            contentAlignment = Alignment.Center
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            when {
-                uiState.isLoading -> {
-                    CircularProgressIndicator(
-                        color = CekrekCoral,
-                        strokeWidth = 5.dp,
-                        modifier = Modifier.size(64.dp)
+            Text(
+                text = stringResource(R.string.template_screen_title),
+                style = if (isShortLandscape) {
+                    MaterialTheme.typography.headlineMedium
+                } else {
+                    MaterialTheme.typography.headlineLarge
+                },
+                color = CekrekNavy,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(
+                        top = if (isShortLandscape) 14.dp else 22.dp,
+                        bottom = if (isShortLandscape) 8.dp else 14.dp,
+                        start = 20.dp,
+                        end = 20.dp
                     )
-                }
+            )
 
-                uiState.templates.isEmpty() -> {
-                    Text(
-                        text = stringResource(R.string.template_empty),
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = MutedSlate,
-                        textAlign = TextAlign.Center
-                    )
-                }
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .widthIn(max = 1120.dp)
+                    .fillMaxWidth()
+                    .padding(horizontal = if (isTablet) 28.dp else 14.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                when {
+                    uiState.isLoading -> {
+                        CircularProgressIndicator(
+                            color = CekrekCoral,
+                            strokeWidth = 5.dp,
+                            modifier = Modifier.size(64.dp)
+                        )
+                    }
 
-                else -> {
-                    LazyVerticalGrid(
-                        columns = GridCells.Adaptive(minSize = 160.dp),
-                        contentPadding = PaddingValues(vertical = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp),
-                        modifier = Modifier.fillMaxSize()
-                    ) {
-                        items(
-                            items = uiState.templates,
-                            key = { it.id }
-                        ) { template ->
-                            TemplateCard(
-                                template = template,
-                                selected = template.id == uiState.selectedTemplateId,
-                                onClick = { viewModel.selectTemplate(template.id) }
-                            )
+                    uiState.templates.isEmpty() -> {
+                        Text(
+                            text = stringResource(R.string.template_empty),
+                            style = MaterialTheme.typography.headlineMedium,
+                            color = MutedSlate,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+
+                    else -> {
+                        LazyVerticalGrid(
+                            columns = GridCells.Adaptive(
+                                minSize = if (isTablet) 190.dp else 152.dp
+                            ),
+                            contentPadding = PaddingValues(vertical = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.fillMaxSize()
+                        ) {
+                            items(
+                                items = uiState.templates,
+                                key = { it.id }
+                            ) { template ->
+                                TemplateCard(
+                                    template = template,
+                                    selected = template.id == uiState.selectedTemplateId,
+                                    onClick = { viewModel.selectTemplate(template.id) }
+                                )
+                            }
                         }
                     }
                 }
             }
-        }
 
-        // Clean docked bottom action bar
-        Surface(
-            color = StudioCardSurface,
-            shadowElevation = 8.dp
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(14.dp)
+            // Clean docked bottom action bar centered nicely on tablets
+            Surface(
+                color = StudioCardSurface,
+                shadowElevation = 8.dp,
+                modifier = Modifier.fillMaxWidth()
             ) {
-                OutlinedButton(
-                    onClick = onBack,
-                    shape = RoundedCornerShape(18.dp),
-                    border = BorderStroke(1.5.dp, StudioBorder),
-                    modifier = Modifier
-                        .weight(1f)
-                        .defaultMinSize(minHeight = 74.dp)
+                Box(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                        contentDescription = null,
-                        tint = CekrekNavy,
-                        modifier = Modifier.size(24.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = stringResource(R.string.template_back_button),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = CekrekNavy
-                    )
-                }
+                    Row(
+                        modifier = Modifier
+                            .widthIn(max = 680.dp)
+                            .fillMaxWidth()
+                            .padding(
+                                horizontal = 20.dp,
+                                vertical = if (isShortLandscape) 10.dp else 14.dp
+                            ),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = onBack,
+                            shape = RoundedCornerShape(18.dp),
+                            border = BorderStroke(1.5.dp, StudioBorder),
+                            modifier = Modifier
+                                .weight(1f)
+                                .defaultMinSize(minHeight = if (isShortLandscape) 56.dp else 68.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                contentDescription = null,
+                                tint = CekrekNavy,
+                                modifier = Modifier.size(22.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = stringResource(R.string.template_back_button),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = CekrekNavy
+                            )
+                        }
 
-                Button(
-                    onClick = {
-                        uiState.selectedTemplate?.let(onContinue)
-                    },
-                    enabled = uiState.selectedTemplate != null,
-                    shape = RoundedCornerShape(18.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = CekrekCoral,
-                        contentColor = Color.White
-                    ),
-                    modifier = Modifier
-                        .weight(1f)
-                        .defaultMinSize(minHeight = 74.dp)
-                ) {
-                    Text(
-                        text = stringResource(R.string.template_next_button),
-                        style = MaterialTheme.typography.labelLarge
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
-                        contentDescription = null,
-                        modifier = Modifier.size(24.dp)
-                    )
+                        Button(
+                            onClick = {
+                                uiState.selectedTemplate?.let(onContinue)
+                            },
+                            enabled = uiState.selectedTemplate != null,
+                            shape = RoundedCornerShape(18.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = CekrekCoral,
+                                contentColor = Color.White
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .defaultMinSize(minHeight = if (isShortLandscape) 56.dp else 68.dp)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.template_next_button),
+                                style = MaterialTheme.typography.labelLarge
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                                contentDescription = null,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                    }
                 }
             }
         }

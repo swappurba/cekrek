@@ -8,6 +8,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -20,7 +21,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -30,13 +35,21 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ExitToApp
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.EmojiEmotions
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.LockOpen
+import androidx.compose.material.icons.rounded.PhotoLibrary
+import androidx.compose.material.icons.rounded.Print
+import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.UploadFile
+import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -62,6 +75,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
@@ -83,9 +97,15 @@ import com.photobooth.photobooth.R
 import com.photobooth.photobooth.data.repository.SessionStats
 import com.photobooth.photobooth.data.settings.CameraFacing
 import com.photobooth.photobooth.data.settings.PhotoboothSettings
+import com.photobooth.photobooth.domain.model.CaptureMode
+import com.photobooth.photobooth.domain.model.LutFilter
+import com.photobooth.photobooth.domain.model.Session
+import com.photobooth.photobooth.domain.model.StickerOption
 import com.photobooth.photobooth.domain.model.Template
 import com.photobooth.photobooth.domain.model.TemplateOrientation
 import com.photobooth.photobooth.domain.model.TemplateSlot
+import com.photobooth.photobooth.domain.model.UploadStatus
+import com.photobooth.photobooth.ui.result.QrDownloadDialog
 import com.photobooth.photobooth.ui.theme.CekrekCoral
 import com.photobooth.photobooth.ui.theme.CekrekNavy
 import com.photobooth.photobooth.ui.theme.ErrorCoral
@@ -95,6 +115,10 @@ import com.photobooth.photobooth.ui.theme.StudioCardSurface
 import com.photobooth.photobooth.ui.theme.StudioPaperBg
 import com.photobooth.photobooth.ui.theme.StudioSoftSurface
 import com.photobooth.photobooth.ui.theme.SuccessGreen
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 @Composable
 fun AdminScreen(
@@ -104,85 +128,101 @@ fun AdminScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
-    Column(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
-            .background(StudioPaperBg)
-            .padding(horizontal = 20.dp, vertical = 16.dp)
+            .background(StudioPaperBg),
+        contentAlignment = Alignment.TopCenter
     ) {
-        // Header
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Text(
-                    text = stringResource(R.string.admin_title),
-                    style = MaterialTheme.typography.headlineLarge,
-                    color = CekrekNavy,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+        val isTablet = maxWidth >= 640.dp
+        val isCompactPhone = maxWidth < 400.dp
+
+        Column(
+            modifier = Modifier
+                .widthIn(max = 980.dp)
+                .fillMaxSize()
+                .padding(
+                    horizontal = if (isTablet) 28.dp else 16.dp,
+                    vertical = if (isTablet) 20.dp else 14.dp
                 )
-                Box(
-                    modifier = Modifier
-                        .background(
-                            color = if (uiState.isStorageLow) {
-                                ErrorCoral.copy(alpha = 0.12f)
-                            } else {
-                                StudioSoftSurface
-                            },
-                            shape = RoundedCornerShape(50)
-                        )
-                        .padding(horizontal = 12.dp, vertical = 4.dp)
+        ) {
+            // Header
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Text(
-                        text = stringResource(
-                            if (uiState.isStorageLow) R.string.admin_storage_warning else R.string.admin_storage_info,
-                            uiState.availableMegabytes
-                        ),
-                        style = MaterialTheme.typography.bodyMedium.copy(
-                            fontWeight = FontWeight.Medium
-                        ),
-                        color = if (uiState.isStorageLow) ErrorCoral else MutedSlate,
+                        text = stringResource(R.string.admin_title),
+                        style = if (isCompactPhone) {
+                            MaterialTheme.typography.headlineMedium
+                        } else {
+                            MaterialTheme.typography.headlineLarge
+                        },
+                        color = CekrekNavy,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                    Box(
+                        modifier = Modifier
+                            .background(
+                                color = if (uiState.isStorageLow) {
+                                    ErrorCoral.copy(alpha = 0.12f)
+                                } else {
+                                    StudioSoftSurface
+                                },
+                                shape = RoundedCornerShape(50)
+                            )
+                            .padding(horizontal = 12.dp, vertical = 4.dp)
+                    ) {
+                        Text(
+                            text = stringResource(
+                                if (uiState.isStorageLow) R.string.admin_storage_warning else R.string.admin_storage_info,
+                                uiState.availableMegabytes
+                            ),
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                fontWeight = FontWeight.Medium
+                            ),
+                            color = if (uiState.isStorageLow) ErrorCoral else MutedSlate,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                OutlinedButton(
+                    onClick = onExit,
+                    shape = RoundedCornerShape(16.dp),
+                    border = BorderStroke(1.5.dp, StudioBorder),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = StudioCardSurface,
+                        contentColor = CekrekNavy
+                    ),
+                    contentPadding = PaddingValues(horizontal = 14.dp),
+                    modifier = Modifier.defaultMinSize(minHeight = 52.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.ExitToApp,
+                        contentDescription = null,
+                        tint = CekrekNavy,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = stringResource(R.string.admin_exit_button),
+                        style = MaterialTheme.typography.titleSmall.copy(
+                            fontWeight = FontWeight.SemiBold
+                        ),
+                        color = CekrekNavy,
+                        maxLines = 1,
+                        softWrap = false
+                    )
                 }
             }
-
-            OutlinedButton(
-                onClick = onExit,
-                shape = RoundedCornerShape(18.dp),
-                border = BorderStroke(1.5.dp, StudioBorder),
-                colors = ButtonDefaults.outlinedButtonColors(
-                    containerColor = StudioCardSurface,
-                    contentColor = CekrekNavy
-                ),
-                contentPadding = PaddingValues(horizontal = 16.dp),
-                modifier = Modifier.defaultMinSize(minHeight = 72.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.ExitToApp,
-                    contentDescription = null,
-                    tint = CekrekNavy,
-                    modifier = Modifier.size(22.dp)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = stringResource(R.string.admin_exit_button),
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        fontWeight = FontWeight.SemiBold
-                    ),
-                    color = CekrekNavy,
-                    maxLines = 1,
-                    softWrap = false
-                )
-            }
-        }
 
         if (uiState.isStorageLow) {
             Spacer(modifier = Modifier.height(10.dp))
@@ -230,6 +270,16 @@ fun AdminScreen(
                     label = stringResource(R.string.admin_tab_templates),
                     selected = uiState.selectedTab == AdminTab.TEMPLATES,
                     onClick = { viewModel.selectTab(AdminTab.TEMPLATES) }
+                )
+                AdminTabButton(
+                    label = stringResource(R.string.admin_tab_luts),
+                    selected = uiState.selectedTab == AdminTab.LUTS,
+                    onClick = { viewModel.selectTab(AdminTab.LUTS) }
+                )
+                AdminTabButton(
+                    label = stringResource(R.string.admin_tab_gallery),
+                    selected = uiState.selectedTab == AdminTab.GALLERY,
+                    onClick = { viewModel.selectTab(AdminTab.GALLERY) }
                 )
                 AdminTabButton(
                     label = stringResource(R.string.admin_tab_session),
@@ -290,6 +340,32 @@ fun AdminScreen(
                     onDeleteTemplate = viewModel::deleteTemplate
                 )
 
+                AdminTab.LUTS -> LutsAndAssetsTab(
+                    luts = uiState.luts,
+                    lockedLutId = uiState.settings.lockedLutId,
+                    customStickers = uiState.customStickers,
+                    homeBannerPath = uiState.settings.homeBannerPath,
+                    onImportLut = viewModel::importLut,
+                    onToggleLockLut = viewModel::toggleLockLut,
+                    onDeleteLut = viewModel::deleteLut,
+                    onImportSticker = viewModel::importCustomSticker,
+                    onDeleteSticker = viewModel::deleteCustomSticker,
+                    onImportBanner = viewModel::importHomeBanner,
+                    onResetBanner = viewModel::resetHomeBanner
+                )
+
+                AdminTab.GALLERY -> {
+                    val qrTitle = stringResource(R.string.result_qr_page_title)
+                    val qrLabel = stringResource(R.string.result_qr_download_link)
+                    GallerySessionsTab(
+                        sessions = uiState.sessions,
+                        onReprint = viewModel::reprintSession,
+                        onOpenQr = { session ->
+                            viewModel.openSessionQr(session, qrTitle, qrLabel)
+                        }
+                    )
+                }
+
                 AdminTab.SESSION -> SessionSettingsTab(
                     settings = uiState.settings,
                     onSave = viewModel::saveSessionSettings
@@ -312,12 +388,14 @@ fun AdminScreen(
                 AdminTab.STATS -> StatsTab(stats = uiState.stats)
 
                 AdminTab.SECURITY -> SecuritySettingsTab(
-                    kioskModeEnabled = uiState.settings.kioskModeEnabled,
+                    settings = uiState.settings,
                     onToggleKioskMode = viewModel::setKioskMode,
+                    onSaveAccessRules = viewModel::saveEventAccessSettings,
                     onChangePin = viewModel::changeAdminPin
                 )
             }
         }
+    }
     }
 
     val editing = uiState.editingTemplate
@@ -330,6 +408,14 @@ fun AdminScreen(
             }
         )
     }
+
+    val galleryQr = uiState.galleryQrState
+    if (galleryQr != null) {
+        QrDownloadDialog(
+            qrState = galleryQr,
+            onClose = viewModel::closeSessionQr
+        )
+    }
 }
 
 @Composable
@@ -339,27 +425,26 @@ private fun AdminTabButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Button(
+    Surface(
         onClick = onClick,
         shape = RoundedCornerShape(14.dp),
-        elevation = ButtonDefaults.buttonElevation(
-            defaultElevation = if (selected) 2.dp else 0.dp,
-            pressedElevation = 0.dp
-        ),
-        colors = ButtonDefaults.buttonColors(
-            containerColor = if (selected) CekrekNavy else Color.Transparent,
-            contentColor = if (selected) Color.White else MutedSlate
-        ),
-        contentPadding = PaddingValues(horizontal = 18.dp),
-        modifier = modifier.defaultMinSize(minHeight = 72.dp)
+        color = if (selected) CekrekNavy else StudioCardSurface.copy(alpha = 0.65f),
+        contentColor = if (selected) Color.White else CekrekNavy,
+        shadowElevation = if (selected) 2.dp else 0.dp,
+        modifier = modifier.defaultMinSize(minHeight = 50.dp)
     ) {
-        Text(
-            text = label,
-            fontSize = 15.sp,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-            maxLines = 1,
-            softWrap = false
-        )
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
+        ) {
+            Text(
+                text = label,
+                fontSize = 14.sp,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                maxLines = 1,
+                softWrap = false
+            )
+        }
     }
 }
 
@@ -408,109 +493,130 @@ private fun TemplatesTab(
             )
         }
 
-        Spacer(modifier = Modifier.height(14.dp))
+        Spacer(modifier = Modifier.height(12.dp))
 
-        LazyColumn(
-            contentPadding = PaddingValues(bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier.fillMaxSize()
-        ) {
-            items(templates, key = { it.id }) { template ->
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = StudioCardSurface,
-                    border = BorderStroke(1.dp, StudioBorder),
-                    shadowElevation = 1.dp,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val isWide = maxWidth >= 560.dp
+
+            LazyColumn(
+                contentPadding = PaddingValues(bottom = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.fillMaxSize()
+            ) {
+                items(templates, key = { it.id }) { template ->
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = StudioCardSurface,
+                        border = BorderStroke(1.dp, StudioBorder),
+                        shadowElevation = 1.dp,
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Box(
+                        Column(
                             modifier = Modifier
-                                .size(86.dp)
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(StudioSoftSurface)
-                                .padding(6.dp),
-                            contentAlignment = Alignment.Center
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            AsyncImage(
-                                model = template.overlayCoilModel(),
-                                contentDescription = template.name,
-                                contentScale = ContentScale.Fit,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        }
-
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = template.name,
-                                style = MaterialTheme.typography.titleLarge.copy(
-                                    fontWeight = FontWeight.SemiBold
-                                ),
-                                color = CekrekNavy,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                            val badge = stringResource(
-                                if (template.isBundled) {
-                                    R.string.admin_template_bundled_badge
-                                } else {
-                                    R.string.admin_template_custom_badge
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(14.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(if (isWide) 84.dp else 72.dp)
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(StudioSoftSurface)
+                                        .padding(6.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    AsyncImage(
+                                        model = template.overlayCoilModel(),
+                                        contentDescription = template.name,
+                                        contentScale = ContentScale.Fit,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
                                 }
-                            )
-                            val slotCount = stringResource(
-                                R.string.template_slot_count,
-                                template.slots.size
-                            )
-                            Text(
-                                text = "$badge • $slotCount • ${template.canvasWidth}×${template.canvasHeight}",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MutedSlate
-                            )
-                        }
 
-                        if (!template.isBundled) {
-                            OutlinedButton(
-                                onClick = { onEditTemplate(template) },
-                                shape = RoundedCornerShape(14.dp),
-                                border = BorderStroke(1.dp, StudioBorder),
-                                contentPadding = PaddingValues(horizontal = 12.dp),
-                                modifier = Modifier.defaultMinSize(minHeight = 72.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Edit,
-                                    contentDescription = null,
-                                    tint = CekrekNavy,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = stringResource(R.string.admin_template_edit_button),
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = CekrekNavy,
-                                    maxLines = 1,
-                                    softWrap = false
-                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = template.name,
+                                        style = MaterialTheme.typography.titleMedium.copy(
+                                            fontWeight = FontWeight.Bold
+                                        ),
+                                        color = CekrekNavy,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    val badge = stringResource(
+                                        if (template.isBundled) {
+                                            R.string.admin_template_bundled_badge
+                                        } else {
+                                            R.string.admin_template_custom_badge
+                                        }
+                                    )
+                                    val slotCount = stringResource(
+                                        R.string.template_slot_count,
+                                        template.slots.size
+                                    )
+                                    Text(
+                                        text = "$badge • $slotCount • ${template.canvasWidth}×${template.canvasHeight}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MutedSlate
+                                    )
+                                }
+
+                                if (isWide && !template.isBundled) {
+                                    TemplateItemActions(
+                                        onEdit = { onEditTemplate(template) },
+                                        onDelete = { onDeleteTemplate(template) }
+                                    )
+                                }
                             }
-                            OutlinedButton(
-                                onClick = { onDeleteTemplate(template) },
-                                shape = RoundedCornerShape(14.dp),
-                                border = BorderStroke(1.dp, ErrorCoral.copy(alpha = 0.35f)),
-                                contentPadding = PaddingValues(horizontal = 14.dp),
-                                modifier = Modifier.defaultMinSize(minHeight = 72.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Delete,
-                                    contentDescription = stringResource(R.string.admin_template_delete_button),
-                                    tint = ErrorCoral
-                                )
+
+                            if (!isWide && !template.isBundled) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    OutlinedButton(
+                                        onClick = { onEditTemplate(template) },
+                                        shape = RoundedCornerShape(12.dp),
+                                        border = BorderStroke(1.dp, StudioBorder),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .defaultMinSize(minHeight = 48.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Edit,
+                                            contentDescription = null,
+                                            tint = CekrekNavy,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = stringResource(R.string.admin_template_edit_button),
+                                            fontSize = 14.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = CekrekNavy,
+                                            maxLines = 1
+                                        )
+                                    }
+                                    OutlinedButton(
+                                        onClick = { onDeleteTemplate(template) },
+                                        shape = RoundedCornerShape(12.dp),
+                                        border = BorderStroke(1.dp, ErrorCoral.copy(alpha = 0.35f)),
+                                        modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Delete,
+                                            contentDescription = stringResource(R.string.admin_template_delete_button),
+                                            tint = ErrorCoral,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -583,6 +689,630 @@ private fun TemplatesTab(
                 }
             }
         )
+    }
+}
+
+@Composable
+private fun TemplateItemActions(
+    onEdit: () -> Unit,
+    onDelete: () -> Unit
+) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(
+            onClick = onEdit,
+            shape = RoundedCornerShape(14.dp),
+            border = BorderStroke(1.dp, StudioBorder),
+            contentPadding = PaddingValues(horizontal = 14.dp),
+            modifier = Modifier.defaultMinSize(minHeight = 52.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Edit,
+                contentDescription = null,
+                tint = CekrekNavy,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = stringResource(R.string.admin_template_edit_button),
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = CekrekNavy,
+                maxLines = 1,
+                softWrap = false
+            )
+        }
+        OutlinedButton(
+            onClick = onDelete,
+            shape = RoundedCornerShape(14.dp),
+            border = BorderStroke(1.dp, ErrorCoral.copy(alpha = 0.35f)),
+            contentPadding = PaddingValues(horizontal = 14.dp),
+            modifier = Modifier.defaultMinSize(minHeight = 52.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Delete,
+                contentDescription = stringResource(R.string.admin_template_delete_button),
+                tint = ErrorCoral
+            )
+        }
+    }
+}
+
+@Composable
+private fun LutsAndAssetsTab(
+    luts: List<LutFilter>,
+    lockedLutId: String,
+    customStickers: List<StickerOption>,
+    homeBannerPath: String,
+    onImportLut: (String, android.net.Uri) -> Unit,
+    onToggleLockLut: (String) -> Unit,
+    onDeleteLut: (LutFilter) -> Unit,
+    onImportSticker: (String, android.net.Uri) -> Unit,
+    onDeleteSticker: (StickerOption) -> Unit,
+    onImportBanner: (android.net.Uri) -> Unit,
+    onResetBanner: () -> Unit
+) {
+    var showLutNamePrompt by remember { mutableStateOf(false) }
+    var pendingLutName by remember { mutableStateOf("") }
+    var showStickerNamePrompt by remember { mutableStateOf(false) }
+    var pendingStickerName by remember { mutableStateOf("") }
+
+    val lutPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null && pendingLutName.isNotBlank()) {
+            onImportLut(pendingLutName, uri)
+            pendingLutName = ""
+        }
+    }
+    val stickerPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null && pendingStickerName.isNotBlank()) {
+            onImportSticker(pendingStickerName, uri)
+            pendingStickerName = ""
+        }
+    }
+    val bannerPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            onImportBanner(uri)
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Button(
+            onClick = { showLutNamePrompt = true },
+            shape = RoundedCornerShape(20.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = CekrekCoral,
+                contentColor = Color.White
+            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 72.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.AutoAwesome,
+                contentDescription = null,
+                modifier = Modifier.size(24.dp)
+            )
+            Spacer(modifier = Modifier.width(10.dp))
+            Text(
+                text = stringResource(R.string.admin_lut_import_button),
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                maxLines = 1,
+                softWrap = false
+            )
+        }
+
+        if (luts.isEmpty()) {
+            Surface(
+                color = StudioCardSurface,
+                shape = RoundedCornerShape(20.dp),
+                border = BorderStroke(1.dp, StudioBorder),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = stringResource(R.string.admin_lut_empty_hint),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MutedSlate,
+                    modifier = Modifier.padding(18.dp)
+                )
+            }
+        } else {
+            luts.forEach { lut ->
+                val isLocked = lut.id == lockedLutId
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = StudioCardSurface,
+                    border = BorderStroke(if (isLocked) 2.dp else 1.dp, if (isLocked) CekrekCoral else StudioBorder),
+                    shadowElevation = 1.dp,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            val swatchColors = if (lut.swatchColorsArgb.size >= 2) {
+                                lut.swatchColorsArgb.map { Color(it) }
+                            } else {
+                                listOf(CekrekNavy, CekrekCoral)
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .clip(CircleShape)
+                                    .background(Brush.linearGradient(swatchColors))
+                            )
+
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = lut.name,
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = CekrekNavy,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = stringResource(
+                                        R.string.admin_lut_meta_format,
+                                        lut.sourceFormat.name,
+                                        lut.gridSize
+                                    ),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MutedSlate
+                                )
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = { onToggleLockLut(lut.id) },
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(1.dp, if (isLocked) CekrekCoral else StudioBorder),
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    containerColor = if (isLocked) CekrekCoral.copy(alpha = 0.1f) else StudioPaperBg
+                                ),
+                                contentPadding = PaddingValues(horizontal = 12.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .defaultMinSize(minHeight = 48.dp)
+                            ) {
+                                Icon(
+                                    imageVector = if (isLocked) Icons.Rounded.Lock else Icons.Rounded.LockOpen,
+                                    contentDescription = null,
+                                    tint = if (isLocked) CekrekCoral else CekrekNavy,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = stringResource(
+                                        if (isLocked) R.string.admin_lut_unlock_button else R.string.admin_lut_lock_button
+                                    ),
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (isLocked) CekrekCoral else CekrekNavy,
+                                    maxLines = 1
+                                )
+                            }
+
+                            OutlinedButton(
+                                onClick = { onDeleteLut(lut) },
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(1.dp, ErrorCoral.copy(alpha = 0.35f)),
+                                contentPadding = PaddingValues(horizontal = 14.dp),
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Delete,
+                                    contentDescription = stringResource(R.string.admin_template_delete_button),
+                                    tint = ErrorCoral,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Custom Stickers section
+        Surface(
+            color = StudioCardSurface,
+            shape = RoundedCornerShape(20.dp),
+            border = BorderStroke(1.dp, StudioBorder),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.admin_sticker_section_title),
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
+                    color = CekrekNavy
+                )
+                Button(
+                    onClick = { showStickerNamePrompt = true },
+                    shape = RoundedCornerShape(16.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = CekrekNavy,
+                        contentColor = Color.White
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 72.dp)
+                ) {
+                    Icon(imageVector = Icons.Rounded.EmojiEmotions, contentDescription = null)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = stringResource(R.string.admin_sticker_import_button),
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                        maxLines = 1
+                    )
+                }
+                customStickers.forEach { sticker ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(StudioPaperBg, RoundedCornerShape(14.dp))
+                            .padding(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        AsyncImage(
+                            model = sticker.coilModel,
+                            contentDescription = sticker.label,
+                            modifier = Modifier.size(44.dp)
+                        )
+                        Text(
+                            text = sticker.label,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = CekrekNavy,
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedButton(
+                            onClick = { onDeleteSticker(sticker) },
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, ErrorCoral.copy(alpha = 0.35f)),
+                            modifier = Modifier.defaultMinSize(minHeight = 72.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Delete,
+                                contentDescription = null,
+                                tint = ErrorCoral
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Custom Home Event Banner section
+        Surface(
+            color = StudioCardSurface,
+            shape = RoundedCornerShape(20.dp),
+            border = BorderStroke(1.dp, StudioBorder),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.admin_banner_section_title),
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
+                    color = CekrekNavy
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Button(
+                        onClick = { bannerPickerLauncher.launch(arrayOf("image/*")) },
+                        shape = RoundedCornerShape(16.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = CekrekNavy,
+                            contentColor = Color.White
+                        ),
+                        contentPadding = PaddingValues(horizontal = 14.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .defaultMinSize(minHeight = 56.dp)
+                    ) {
+                        Icon(imageVector = Icons.Rounded.Wallpaper, contentDescription = null, modifier = Modifier.size(20.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = stringResource(R.string.admin_banner_pick_button),
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    if (homeBannerPath.isNotBlank()) {
+                        OutlinedButton(
+                            onClick = onResetBanner,
+                            shape = RoundedCornerShape(16.dp),
+                            border = BorderStroke(1.dp, StudioBorder),
+                            contentPadding = PaddingValues(horizontal = 14.dp),
+                            modifier = Modifier.defaultMinSize(minHeight = 56.dp)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.admin_banner_reset_button),
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = ErrorCoral,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showLutNamePrompt) {
+        NamePromptDialog(
+            title = stringResource(R.string.admin_lut_name_prompt),
+            hint = stringResource(R.string.admin_lut_name_hint),
+            confirmLabel = stringResource(R.string.admin_lut_pick_file),
+            name = pendingLutName,
+            onNameChange = { pendingLutName = it },
+            onDismiss = { showLutNamePrompt = false },
+            onConfirm = {
+                showLutNamePrompt = false
+                lutPickerLauncher.launch(arrayOf("*/*"))
+            }
+        )
+    }
+
+    if (showStickerNamePrompt) {
+        NamePromptDialog(
+            title = stringResource(R.string.admin_sticker_name_prompt),
+            hint = stringResource(R.string.admin_sticker_name_hint),
+            confirmLabel = stringResource(R.string.admin_template_pick_png),
+            name = pendingStickerName,
+            onNameChange = { pendingStickerName = it },
+            onDismiss = { showStickerNamePrompt = false },
+            onConfirm = {
+                showStickerNamePrompt = false
+                stickerPickerLauncher.launch(arrayOf("image/png"))
+            }
+        )
+    }
+}
+
+@Composable
+private fun NamePromptDialog(
+    title: String,
+    hint: String,
+    confirmLabel: String,
+    name: String,
+    onNameChange: (String) -> Unit,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = StudioCardSurface,
+        shape = RoundedCornerShape(24.dp),
+        title = {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.headlineMedium,
+                color = CekrekNavy
+            )
+        },
+        text = {
+            OutlinedTextField(
+                value = name,
+                onValueChange = onNameChange,
+                placeholder = { Text(text = hint) },
+                singleLine = true,
+                colors = studioTextFieldColors(),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth()
+            )
+        },
+        confirmButton = {
+            Button(
+                onClick = onConfirm,
+                enabled = name.isNotBlank(),
+                shape = RoundedCornerShape(16.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = CekrekCoral,
+                    contentColor = Color.White
+                ),
+                modifier = Modifier.defaultMinSize(minHeight = 72.dp)
+            ) {
+                Text(
+                    text = confirmLabel,
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
+        },
+        dismissButton = {
+            OutlinedButton(
+                onClick = onDismiss,
+                shape = RoundedCornerShape(16.dp),
+                border = BorderStroke(1.dp, StudioBorder),
+                modifier = Modifier.defaultMinSize(minHeight = 72.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.admin_slot_cancel_button),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = CekrekNavy,
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
+        }
+    )
+}
+
+@Composable
+private fun GallerySessionsTab(
+    sessions: List<Session>,
+    onReprint: (Session) -> Unit,
+    onOpenQr: (Session) -> Unit
+) {
+    val dateFmt = remember { SimpleDateFormat("dd MMM HH:mm", Locale.getDefault()) }
+
+    if (sessions.isEmpty()) {
+        Surface(
+            color = StudioCardSurface,
+            shape = RoundedCornerShape(20.dp),
+            border = BorderStroke(1.dp, StudioBorder),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.padding(28.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.PhotoLibrary,
+                    contentDescription = null,
+                    tint = MutedSlate,
+                    modifier = Modifier.size(42.dp)
+                )
+                Text(
+                    text = stringResource(R.string.admin_gallery_empty),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MutedSlate
+                )
+            }
+        }
+        return
+    }
+
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val columns = if (maxWidth >= 680.dp) 2 else 1
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(columns),
+            contentPadding = PaddingValues(bottom = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.fillMaxSize()
+        ) {
+            items(sessions, key = { it.id }) { session ->
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = StudioCardSurface,
+                    border = BorderStroke(1.dp, StudioBorder),
+                    shadowElevation = 1.dp,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        AsyncImage(
+                            model = File(session.resultPath),
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .size(74.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(StudioSoftSurface)
+                        )
+
+                        Column(modifier = Modifier.weight(1f)) {
+                            val modeLabel = when (session.mode) {
+                                CaptureMode.SINGLE -> stringResource(R.string.mode_single_title)
+                                CaptureMode.STRIP -> stringResource(R.string.mode_strip_title)
+                                CaptureMode.GIF -> stringResource(R.string.mode_gif_title)
+                            }
+                            Text(
+                                text = modeLabel,
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                color = CekrekNavy,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = dateFmt.format(Date(session.createdAt)),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MutedSlate
+                            )
+                            val badges = buildList {
+                                if (session.printed) add(stringResource(R.string.admin_gallery_printed_badge))
+                                if (session.uploadStatus == UploadStatus.UPLOADED) {
+                                    add(stringResource(R.string.admin_gallery_drive_badge))
+                                }
+                            }
+                            if (badges.isNotEmpty()) {
+                                Text(
+                                    text = badges.joinToString(" • "),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = SuccessGreen,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(
+                                onClick = { onReprint(session) },
+                                shape = RoundedCornerShape(14.dp),
+                                border = BorderStroke(1.dp, StudioBorder),
+                                contentPadding = PaddingValues(horizontal = 12.dp),
+                                modifier = Modifier.defaultMinSize(minHeight = 52.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Print,
+                                    contentDescription = stringResource(R.string.admin_gallery_reprint_button),
+                                    tint = CekrekNavy,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                            OutlinedButton(
+                                onClick = { onOpenQr(session) },
+                                shape = RoundedCornerShape(14.dp),
+                                border = BorderStroke(1.dp, CekrekCoral.copy(alpha = 0.5f)),
+                                contentPadding = PaddingValues(horizontal = 12.dp),
+                                modifier = Modifier.defaultMinSize(minHeight = 52.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.QrCode2,
+                                    contentDescription = stringResource(R.string.admin_gallery_qr_button),
+                                    tint = CekrekCoral,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = stringResource(R.string.admin_gallery_qr_button),
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = CekrekCoral
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -890,12 +1620,14 @@ private fun SlotNumberField(
 @Composable
 private fun SessionSettingsTab(
     settings: PhotoboothSettings,
-    onSave: (Int, Int, CameraFacing, Boolean, Int) -> Unit
+    onSave: (Int, Int, CameraFacing, Boolean, Boolean, Boolean, Int) -> Unit
 ) {
     var countdown by remember(settings) { mutableIntStateOf(settings.countdownSeconds) }
     var photosPerSession by remember(settings) { mutableIntStateOf(settings.photosPerSession) }
     var cameraFacing by remember(settings) { mutableStateOf(settings.cameraFacing) }
     var mirrorPreview by remember(settings) { mutableStateOf(settings.mirrorPreview) }
+    var soundEffectsEnabled by remember(settings) { mutableStateOf(settings.soundEffectsEnabled) }
+    var framingGuideEnabled by remember(settings) { mutableStateOf(settings.framingGuideEnabled) }
     var idleTimeout by remember(settings) { mutableIntStateOf(settings.idleTimeoutSeconds) }
 
     Column(
@@ -968,35 +1700,35 @@ private fun SessionSettingsTab(
             }
         }
 
-        Surface(
-            color = StudioCardSurface,
-            shape = RoundedCornerShape(20.dp),
-            border = BorderStroke(1.dp, StudioBorder),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = stringResource(R.string.admin_session_mirror),
-                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
-                    color = CekrekNavy
-                )
-                Switch(
-                    checked = mirrorPreview,
-                    onCheckedChange = { mirrorPreview = it },
-                    colors = studioSwitchColors()
-                )
-            }
-        }
+        StudioSwitchCard(
+            label = stringResource(R.string.admin_session_mirror),
+            checked = mirrorPreview,
+            onCheckedChange = { mirrorPreview = it }
+        )
+
+        StudioSwitchCard(
+            label = stringResource(R.string.admin_session_sound),
+            checked = soundEffectsEnabled,
+            onCheckedChange = { soundEffectsEnabled = it }
+        )
+
+        StudioSwitchCard(
+            label = stringResource(R.string.admin_session_framing),
+            checked = framingGuideEnabled,
+            onCheckedChange = { framingGuideEnabled = it }
+        )
 
         Button(
             onClick = {
-                onSave(countdown, photosPerSession, cameraFacing, mirrorPreview, idleTimeout)
+                onSave(
+                    countdown,
+                    photosPerSession,
+                    cameraFacing,
+                    mirrorPreview,
+                    soundEffectsEnabled,
+                    framingGuideEnabled,
+                    idleTimeout
+                )
             },
             colors = ButtonDefaults.buttonColors(
                 containerColor = CekrekCoral,
@@ -1088,15 +1820,19 @@ private fun OutputSettingsTab(
     onDisconnectDrive: () -> Unit,
     onRetryDriveUploads: () -> Unit,
     onSha1Copied: () -> Unit,
-    onSave: (String, String, String, Boolean, Boolean, String) -> Unit
+    onSave: (String, String, String, String, Boolean, Boolean, Boolean, Boolean, String, String) -> Unit
 ) {
     val clipboardManager = LocalClipboardManager.current
     var saveFolder by remember(settings) { mutableStateOf(settings.saveFolder) }
     var printerName by remember(settings) { mutableStateOf(settings.printerName) }
     var thankYouText by remember(settings) { mutableStateOf(settings.thankYouText) }
+    var eventFooterText by remember(settings) { mutableStateOf(settings.eventFooterText) }
+    var autoPrintEnabled by remember(settings) { mutableStateOf(settings.autoPrintEnabled) }
     var saveBundleEnabled by remember(settings) { mutableStateOf(settings.saveBundleEnabled) }
+    var exportMp4Enabled by remember(settings) { mutableStateOf(settings.exportMp4Enabled) }
     var driveAutoUpload by remember(settings) { mutableStateOf(settings.driveAutoUploadEnabled) }
     var driveFolderName by remember(settings) { mutableStateOf(settings.driveFolderName) }
+    var driveCustomUrl by remember(settings) { mutableStateOf(settings.driveCustomUrl) }
 
     val driveSignInLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
@@ -1149,8 +1885,30 @@ private fun OutputSettingsTab(
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth()
                 )
+                OutlinedTextField(
+                    value = eventFooterText,
+                    onValueChange = { eventFooterText = it },
+                    label = { Text(stringResource(R.string.admin_output_event_footer)) },
+                    placeholder = { Text(stringResource(R.string.admin_output_event_footer_hint)) },
+                    singleLine = true,
+                    colors = studioTextFieldColors(),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
         }
+
+        StudioSwitchCard(
+            label = stringResource(R.string.admin_output_autoprint_toggle),
+            checked = autoPrintEnabled,
+            onCheckedChange = { autoPrintEnabled = it }
+        )
+
+        StudioSwitchCard(
+            label = stringResource(R.string.admin_output_mp4_toggle),
+            checked = exportMp4Enabled,
+            onCheckedChange = { exportMp4Enabled = it }
+        )
 
         // Auto-save bundle card (RAW + Template + GIF)
         Surface(
@@ -1379,6 +2137,33 @@ private fun OutputSettingsTab(
                     modifier = Modifier.fillMaxWidth()
                 )
 
+                OutlinedTextField(
+                    value = driveCustomUrl,
+                    onValueChange = { driveCustomUrl = it },
+                    label = { Text(stringResource(R.string.admin_drive_custom_url_label)) },
+                    placeholder = { Text(stringResource(R.string.admin_drive_custom_url_hint)) },
+                    singleLine = true,
+                    colors = studioTextFieldColors(),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Text(
+                    text = stringResource(R.string.admin_drive_custom_url_desc),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MutedSlate
+                )
+                if (settings.driveCustomUrl.isBlank() && settings.driveFolderWebLink.isNotBlank()) {
+                    Text(
+                        text = stringResource(
+                            R.string.admin_drive_resolved_folder_url,
+                            settings.driveFolderWebLink
+                        ),
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 11.sp,
+                        color = SuccessGreen
+                    )
+                }
+
                 Text(
                     text = stringResource(
                         R.string.admin_drive_queue_status,
@@ -1416,9 +2201,13 @@ private fun OutputSettingsTab(
                     saveFolder,
                     printerName,
                     thankYouText,
+                    eventFooterText,
+                    autoPrintEnabled,
                     saveBundleEnabled,
+                    exportMp4Enabled,
                     driveAutoUpload,
-                    driveFolderName
+                    driveFolderName,
+                    driveCustomUrl
                 )
             },
             colors = ButtonDefaults.buttonColors(
@@ -1442,42 +2231,79 @@ private fun OutputSettingsTab(
 
 @Composable
 private fun StatsTab(stats: SessionStats) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        StatCard(
-            label = stringResource(R.string.admin_stats_sessions),
-            value = stats.totalSessions
-        )
-        StatCard(
-            label = stringResource(R.string.admin_stats_photos),
-            value = stats.totalPhotos
-        )
-        StatCard(
-            label = stringResource(R.string.admin_stats_prints),
-            value = stats.totalPrints
-        )
-        StatCard(
-            label = stringResource(R.string.admin_stats_shares),
-            value = stats.totalShares
-        )
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val isWide = maxWidth >= 600.dp
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            if (isWide) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    StatCard(
+                        label = stringResource(R.string.admin_stats_sessions),
+                        value = stats.totalSessions,
+                        modifier = Modifier.weight(1f)
+                    )
+                    StatCard(
+                        label = stringResource(R.string.admin_stats_photos),
+                        value = stats.totalPhotos,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    StatCard(
+                        label = stringResource(R.string.admin_stats_prints),
+                        value = stats.totalPrints,
+                        modifier = Modifier.weight(1f)
+                    )
+                    StatCard(
+                        label = stringResource(R.string.admin_stats_shares),
+                        value = stats.totalShares,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            } else {
+                StatCard(
+                    label = stringResource(R.string.admin_stats_sessions),
+                    value = stats.totalSessions
+                )
+                StatCard(
+                    label = stringResource(R.string.admin_stats_photos),
+                    value = stats.totalPhotos
+                )
+                StatCard(
+                    label = stringResource(R.string.admin_stats_prints),
+                    value = stats.totalPrints
+                )
+                StatCard(
+                    label = stringResource(R.string.admin_stats_shares),
+                    value = stats.totalShares
+                )
+            }
+        }
     }
 }
 
 @Composable
 private fun StatCard(
     label: String,
-    value: Int
+    value: Int,
+    modifier: Modifier = Modifier
 ) {
     Surface(
         color = StudioCardSurface,
         shape = RoundedCornerShape(22.dp),
         border = BorderStroke(1.dp, StudioBorder),
         shadowElevation = 1.dp,
-        modifier = Modifier.fillMaxWidth()
+        modifier = modifier.fillMaxWidth()
     ) {
         Row(
             modifier = Modifier
@@ -1502,13 +2328,17 @@ private fun StatCard(
 
 @Composable
 private fun SecuritySettingsTab(
-    kioskModeEnabled: Boolean,
+    settings: PhotoboothSettings,
     onToggleKioskMode: (Boolean) -> Unit,
+    onSaveAccessRules: (Boolean, String, Int) -> Unit,
     onChangePin: (String, String, String) -> Unit
 ) {
     var oldPin by remember { mutableStateOf("") }
     var newPin by remember { mutableStateOf("") }
     var confirmPin by remember { mutableStateOf("") }
+    var voucherEnabled by remember(settings) { mutableStateOf(settings.sessionVoucherEnabled) }
+    var voucherCode by remember(settings) { mutableStateOf(settings.sessionVoucherCode) }
+    var maxDailyText by remember(settings) { mutableStateOf(settings.maxDailySessions.toString()) }
 
     Column(
         modifier = Modifier
@@ -1544,10 +2374,89 @@ private fun SecuritySettingsTab(
                 }
                 Spacer(modifier = Modifier.width(12.dp))
                 Switch(
-                    checked = kioskModeEnabled,
+                    checked = settings.kioskModeEnabled,
                     onCheckedChange = onToggleKioskMode,
                     colors = studioSwitchColors()
                 )
+            }
+        }
+
+        // Voucher & Daily Session Quota Card
+        Surface(
+            color = StudioCardSurface,
+            shape = RoundedCornerShape(20.dp),
+            border = BorderStroke(1.dp, StudioBorder),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.admin_access_section_title),
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
+                    color = CekrekNavy
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = stringResource(R.string.admin_access_voucher_toggle),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = CekrekNavy,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Switch(
+                        checked = voucherEnabled,
+                        onCheckedChange = { voucherEnabled = it },
+                        colors = studioSwitchColors()
+                    )
+                }
+                OutlinedTextField(
+                    value = voucherCode,
+                    onValueChange = { voucherCode = it.filter(Char::isDigit).take(6) },
+                    label = { Text(stringResource(R.string.admin_access_voucher_code)) },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true,
+                    colors = studioTextFieldColors(),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = maxDailyText,
+                    onValueChange = { maxDailyText = it.filter(Char::isDigit).take(4) },
+                    label = { Text(stringResource(R.string.admin_access_daily_quota)) },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true,
+                    colors = studioTextFieldColors(),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Button(
+                    onClick = {
+                        onSaveAccessRules(
+                            voucherEnabled,
+                            voucherCode,
+                            maxDailyText.toIntOrNull() ?: 0
+                        )
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = CekrekNavy,
+                        contentColor = Color.White
+                    ),
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 72.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.admin_access_save_button),
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                        maxLines = 1
+                    )
+                }
             }
         }
 
@@ -1624,6 +2533,41 @@ private fun SecuritySettingsTab(
                 style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                 maxLines = 1,
                 softWrap = false
+            )
+        }
+    }
+}
+
+@Composable
+private fun StudioSwitchCard(
+    label: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Surface(
+        color = StudioCardSurface,
+        shape = RoundedCornerShape(20.dp),
+        border = BorderStroke(1.dp, StudioBorder),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = CekrekNavy,
+                modifier = Modifier.weight(1f)
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+            Switch(
+                checked = checked,
+                onCheckedChange = onCheckedChange,
+                colors = studioSwitchColors()
             )
         }
     }
