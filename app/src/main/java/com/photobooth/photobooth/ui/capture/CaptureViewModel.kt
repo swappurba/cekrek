@@ -12,6 +12,8 @@ import com.photobooth.photobooth.data.settings.SettingsRepository
 import com.photobooth.photobooth.util.BoothSoundPlayer
 import com.photobooth.photobooth.util.SessionStorageHelper
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -35,6 +37,7 @@ enum class CapturePhase {
 
 data class CaptureUiState(
     val phase: CapturePhase = CapturePhase.PREPARING_CAMERA,
+    val isSettingsLoaded: Boolean = false,
     val countdownValue: Int? = null,
     val currentPhotoIndex: Int = 1,
     val totalPhotos: Int = 1,
@@ -43,7 +46,8 @@ data class CaptureUiState(
     val isFlashing: Boolean = false,
     val settings: PhotoboothSettings = PhotoboothSettings(),
     @StringRes val errorTitleRes: Int? = null,
-    @StringRes val errorMessageRes: Int? = null
+    @StringRes val errorMessageRes: Int? = null,
+    val errorDetail: String? = null
 )
 
 sealed interface CaptureEvent {
@@ -81,7 +85,12 @@ class CaptureViewModel(
     init {
         viewModelScope.launch {
             val loadedSettings = settingsRepository.settings.first()
-            _uiState.update { it.copy(settings = loadedSettings) }
+            _uiState.update {
+                it.copy(
+                    settings = loadedSettings,
+                    isSettingsLoaded = true
+                )
+            }
         }
 
         viewModelScope.launch {
@@ -89,16 +98,7 @@ class CaptureViewModel(
                 when (bindState) {
                     CameraBindState.Idle,
                     CameraBindState.Binding -> {
-                        hasStartedForCurrentBind = false
-                        _uiState.update {
-                            it.copy(
-                                phase = CapturePhase.PREPARING_CAMERA,
-                                countdownValue = null,
-                                isFlashing = false,
-                                errorTitleRes = null,
-                                errorMessageRes = null
-                            )
-                        }
+                        resetToPreparingState()
                     }
 
                     CameraBindState.Ready -> {
@@ -121,7 +121,8 @@ class CaptureViewModel(
                                     R.string.capture_external_camera_error_message
                                 } else {
                                     R.string.capture_camera_error_message
-                                }
+                                },
+                                errorDetail = bindState.cause.localizedMessage ?: bindState.cause.message
                             )
                         }
                     }
@@ -130,11 +131,31 @@ class CaptureViewModel(
         }
     }
 
+    fun prepareForReconnect() {
+        resetToPreparingState()
+    }
+
     fun retrySequence() {
         hasStartedForCurrentBind = false
         if (cameraController.bindState.value == CameraBindState.Ready) {
             hasStartedForCurrentBind = true
             startCaptureSequence()
+        }
+    }
+
+    private fun resetToPreparingState() {
+        sequenceJob?.cancel()
+        sequenceJob = null
+        hasStartedForCurrentBind = false
+        _uiState.update {
+            it.copy(
+                phase = CapturePhase.PREPARING_CAMERA,
+                countdownValue = null,
+                isFlashing = false,
+                errorTitleRes = null,
+                errorMessageRes = null,
+                errorDetail = null
+            )
         }
     }
 
@@ -178,32 +199,40 @@ class CaptureViewModel(
                         if (currentSettings.soundEffectsEnabled) {
                             soundPlayer.playCountdownTick(isFinalSecond = sec == 1)
                         }
+                        // Pre-focus external DSLR/mirrorless cameras during the last second of countdown.
+                        if (sec == 1) {
+                            launch { cameraController.prepareShot() }
+                        }
                         delay(1000)
                     }
                 }
 
-                // White flash effect for 150 ms per SPEC.md before shutter capture.
-                _uiState.update {
-                    it.copy(
-                        phase = CapturePhase.FLASHING,
-                        countdownValue = null,
-                        isFlashing = true
-                    )
-                }
-                if (currentSettings.soundEffectsEnabled) {
-                    soundPlayer.playShutter()
-                }
-                delay(FLASH_DURATION_MS)
-                _uiState.update {
-                    it.copy(
-                        phase = CapturePhase.CAPTURING,
-                        isFlashing = false
-                    )
-                }
-
                 val tempCaptureFile = storageHelper.createTempCaptureFile()
-                val captureResult = cameraController.takePhoto(tempCaptureFile)
-                val capturedFile = captureResult.getOrElse {
+                val captureStartedAtMs = System.currentTimeMillis()
+                // Fire camera capture immediately alongside flash + shutter sound so DSLR shutter matches countdown 0.
+                val captureResult = coroutineScope {
+                    val captureDeferred = async { cameraController.takePhoto(tempCaptureFile) }
+                    _uiState.update {
+                        it.copy(
+                            phase = CapturePhase.FLASHING,
+                            countdownValue = null,
+                            isFlashing = true
+                        )
+                    }
+                    if (currentSettings.soundEffectsEnabled) {
+                        soundPlayer.playShutter()
+                    }
+                    delay(FLASH_DURATION_MS)
+                    _uiState.update {
+                        it.copy(
+                            phase = CapturePhase.CAPTURING,
+                            isFlashing = false
+                        )
+                    }
+                    captureDeferred.await()
+                }
+                val captureElapsedMs = System.currentTimeMillis() - captureStartedAtMs
+                val capturedFile = captureResult.getOrElse { err ->
                     tempCaptureFile.delete()
                     capturedFiles.forEach { file -> file.delete() }
                     capturedFiles.clear()
@@ -211,7 +240,8 @@ class CaptureViewModel(
                         it.copy(
                             phase = CapturePhase.ERROR,
                             errorTitleRes = R.string.capture_camera_error_title,
-                            errorMessageRes = R.string.capture_capture_error_message
+                            errorMessageRes = R.string.capture_capture_error_message,
+                            errorDetail = err.localizedMessage ?: err.message
                         )
                     }
                     return@launch
@@ -220,7 +250,9 @@ class CaptureViewModel(
 
                 if (shotIndex < totalShotsToCapture) {
                     _uiState.update { it.copy(phase = CapturePhase.BETWEEN_SHOTS) }
-                    delay(interShotDelayMs)
+                    // Subtract DSLR download time from the inter-shot pause so multi-shot flow stays snappy.
+                    val remainingGapMs = (interShotDelayMs - captureElapsedMs).coerceAtLeast(300L)
+                    delay(remainingGapMs)
                 }
             }
 

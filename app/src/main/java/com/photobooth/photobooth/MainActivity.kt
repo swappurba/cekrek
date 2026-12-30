@@ -446,6 +446,11 @@ private fun PhotoboothApp(
 
     val navController = rememberNavController()
     val cameraController = remember(context) { CameraController(context.applicationContext) }
+    DisposableEffect(cameraController) {
+        onDispose {
+            cameraController.releaseAll()
+        }
+    }
     val printHelper = remember(activity) { PhotoboothPrintHelper(activity) }
     val sessionFlowViewModel: SessionFlowViewModel = viewModel()
     val sessionDraft by sessionFlowViewModel.draft.collectAsStateWithLifecycle()
@@ -528,7 +533,8 @@ private fun PhotoboothApp(
                 key = "template_${sessionDraft.mode.name}",
                 factory = TemplateViewModel.Factory(
                     mode = sessionDraft.mode,
-                    templateRepository = templateRepository
+                    templateRepository = templateRepository,
+                    settingsRepository = settingsRepository
                 )
             )
             TemplateScreen(

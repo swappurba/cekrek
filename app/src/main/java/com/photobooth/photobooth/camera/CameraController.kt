@@ -6,6 +6,7 @@ import android.util.Log
 import android.view.Surface
 import android.view.TextureView
 import androidx.camera.core.CameraSelector
+import androidx.camera.core.ExperimentalLensFacing
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.Preview
@@ -20,11 +21,13 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.suspendCancellableCoroutine
 import java.io.File
 import java.util.concurrent.Executor
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.resume
 
 enum class CameraBackend {
     CAMERAX,
-    UVC
+    UVC,
+    USB_PTP
 }
 
 sealed interface CameraBindState {
@@ -39,13 +42,15 @@ sealed interface CameraBindState {
 
 /**
  * Coordinates both built-in/ROM cameras via CameraX and external USB OTG cameras
- * (USB webcams and DSLR/mirrorless cameras via HDMI capture card) via UvcCameraManager.
+ * (USB webcams, HDMI capture cards via UVC, and direct DSLR/mirrorless cameras
+ * via USB PTP: Canon EOS, Nikon, Sony, Fujifilm, Panasonic, Olympus, and generic PTP).
  */
 class CameraController(private val context: Context) {
 
     private val mainExecutor: Executor = ContextCompat.getMainExecutor(context)
     private var cameraProvider: ProcessCameraProvider? = null
     private var imageCapture: ImageCapture? = null
+    private val bindGeneration = AtomicInteger(0)
 
     private val _bindState = MutableStateFlow<CameraBindState>(CameraBindState.Idle)
     val bindState: StateFlow<CameraBindState> = _bindState.asStateFlow()
@@ -53,14 +58,40 @@ class CameraController(private val context: Context) {
     private val _activeBackend = MutableStateFlow(CameraBackend.CAMERAX)
     val activeBackend: StateFlow<CameraBackend> = _activeBackend.asStateFlow()
 
+    @Volatile
+    private var activeExternalRequestGen: Int = 0
+
     private val uvcCameraManager = UvcCameraManager(
         context = context,
-        onReady = { _bindState.value = CameraBindState.Ready },
+        onReady = {
+            if (bindGeneration.get() == activeExternalRequestGen) {
+                _bindState.value = CameraBindState.Ready
+            }
+        },
         onError = { cause ->
-            _bindState.value = CameraBindState.Error(
-                cause = cause,
-                isExternalCameraError = true
-            )
+            if (bindGeneration.get() == activeExternalRequestGen) {
+                _bindState.value = CameraBindState.Error(
+                    cause = cause,
+                    isExternalCameraError = true
+                )
+            }
+        }
+    )
+
+    private val usbPtpCameraManager = UsbPtpCameraManager(
+        context = context,
+        onReady = {
+            if (bindGeneration.get() == activeExternalRequestGen) {
+                _bindState.value = CameraBindState.Ready
+            }
+        },
+        onError = { cause ->
+            if (bindGeneration.get() == activeExternalRequestGen) {
+                _bindState.value = CameraBindState.Error(
+                    cause = cause,
+                    isExternalCameraError = true
+                )
+            }
         }
     )
 
@@ -69,61 +100,100 @@ class CameraController(private val context: Context) {
         previewView: PreviewView,
         uvcTextureView: TextureView,
         facing: CameraFacing,
-        mirrorPreview: Boolean
+        mirrorPreview: Boolean,
+        forceReconnect: Boolean = false
     ) {
+        val requestGen = bindGeneration.incrementAndGet()
         _bindState.value = CameraBindState.Binding
 
         if (facing == CameraFacing.EXTERNAL) {
-            bindExternalCamera(lifecycleOwner, previewView, uvcTextureView, mirrorPreview)
+            activeExternalRequestGen = requestGen
+            bindExternalCamera(
+                requestGen = requestGen,
+                lifecycleOwner = lifecycleOwner,
+                previewView = previewView,
+                uvcTextureView = uvcTextureView,
+                mirrorPreview = mirrorPreview,
+                forceReconnect = forceReconnect
+            )
             return
         }
 
-        // Release any previous UVC session before switching back to CameraX.
+        // Release any previous external USB sessions before switching back to CameraX.
         uvcCameraManager.release()
+        usbPtpCameraManager.release()
         _activeBackend.value = CameraBackend.CAMERAX
-        bindCameraX(lifecycleOwner, previewView, facing, mirrorPreview)
+        bindCameraX(requestGen, lifecycleOwner, previewView, facing, mirrorPreview)
     }
 
     private fun bindExternalCamera(
+        requestGen: Int,
         lifecycleOwner: LifecycleOwner,
         previewView: PreviewView,
         uvcTextureView: TextureView,
-        mirrorPreview: Boolean
+        mirrorPreview: Boolean,
+        forceReconnect: Boolean
     ) {
         val providerFuture = ProcessCameraProvider.getInstance(context)
         providerFuture.addListener({
+            if (bindGeneration.get() != requestGen) return@addListener
             val provider = runCatching { providerFuture.get() }.getOrNull()
             cameraProvider = provider
 
             // Prefer USB UVC (works across almost all OTG Android devices for webcam & capture card).
             // Fall back to CameraX LENS_FACING_EXTERNAL if the device ROM exposes it natively.
             val hasNativeExternal = provider != null && hasNativeExternalCamera(provider)
-            val hasUsbUvc = runCatching {
-                val usbManager = context.getSystemService(Context.USB_SERVICE) as? android.hardware.usb.UsbManager
-                usbManager?.deviceList?.values?.any { device ->
-                    if (device.deviceClass == android.hardware.usb.UsbConstants.USB_CLASS_VIDEO) {
-                        true
-                    } else {
-                        (0 until device.interfaceCount).any { idx ->
-                            device.getInterface(idx).interfaceClass == android.hardware.usb.UsbConstants.USB_CLASS_VIDEO
-                        }
+            val usbManager = context.getSystemService(Context.USB_SERVICE) as? android.hardware.usb.UsbManager
+            val usbDevices = usbManager?.deviceList?.values?.toList().orEmpty()
+            val hasUsbUvc = usbDevices.any { device ->
+                if (device.deviceClass == android.hardware.usb.UsbConstants.USB_CLASS_VIDEO) {
+                    true
+                } else {
+                    (0 until device.interfaceCount).any { idx ->
+                        device.getInterface(idx).interfaceClass == android.hardware.usb.UsbConstants.USB_CLASS_VIDEO
                     }
-                } == true
-            }.getOrDefault(false)
+                }
+            }
 
             if (hasUsbUvc) {
                 runCatching { provider?.unbindAll() }
                 imageCapture = null
+                usbPtpCameraManager.release()
                 _activeBackend.value = CameraBackend.UVC
                 uvcCameraManager.start(uvcTextureView, mirror = mirrorPreview)
-            } else if (hasNativeExternal && provider != null) {
+            } else if (usbPtpCameraManager.hasAttachedPtpCamera()) {
+                runCatching { provider?.unbindAll() }
+                imageCapture = null
                 uvcCameraManager.release()
+                _activeBackend.value = CameraBackend.USB_PTP
+                usbPtpCameraManager.start(uvcTextureView, mirror = mirrorPreview, forceReconnect = forceReconnect)
+            } else if (hasNativeExternal) {
+                uvcCameraManager.release()
+                usbPtpCameraManager.release()
                 _activeBackend.value = CameraBackend.CAMERAX
-                bindCameraX(lifecycleOwner, previewView, CameraFacing.EXTERNAL, mirrorPreview)
+                bindCameraX(requestGen, lifecycleOwner, previewView, CameraFacing.EXTERNAL, mirrorPreview)
             } else {
+                uvcCameraManager.release()
+                usbPtpCameraManager.release()
                 _activeBackend.value = CameraBackend.UVC
+                val nonPtpBrand = usbDevices.firstNotNullOfOrNull { dev ->
+                    when (dev.vendorId) {
+                        UsbPtpProtocol.VID_SONY -> "Sony"
+                        UsbPtpProtocol.VID_CANON -> "Canon"
+                        UsbPtpProtocol.VID_NIKON -> "Nikon"
+                        UsbPtpProtocol.VID_FUJIFILM -> "Fujifilm"
+                        UsbPtpProtocol.VID_PANASONIC -> "Panasonic"
+                        UsbPtpProtocol.VID_OLYMPUS -> "Olympus"
+                        else -> null
+                    }
+                }
+                val msg = if (nonPtpBrand != null) {
+                    "Kamera $nonPtpBrand terdeteksi via USB tetapi belum berada di mode PC Remote / Tether / PTP"
+                } else {
+                    "Tidak ada kamera USB (UVC/PTP) atau kamera eksternal yang terdeteksi (${usbDevices.size} perangkat USB)"
+                }
                 _bindState.value = CameraBindState.Error(
-                    cause = IllegalStateException("No external camera detected"),
+                    cause = IllegalStateException(msg),
                     isExternalCameraError = true
                 )
             }
@@ -131,6 +201,7 @@ class CameraController(private val context: Context) {
     }
 
     private fun bindCameraX(
+        requestGen: Int,
         lifecycleOwner: LifecycleOwner,
         previewView: PreviewView,
         facing: CameraFacing,
@@ -145,6 +216,7 @@ class CameraController(private val context: Context) {
 
         val providerFuture = ProcessCameraProvider.getInstance(context)
         providerFuture.addListener({
+            if (bindGeneration.get() != requestGen) return@addListener
             try {
                 val provider = providerFuture.get()
                 cameraProvider = provider
@@ -178,6 +250,7 @@ class CameraController(private val context: Context) {
     }
 
     @SuppressLint("RestrictedApi")
+    @androidx.annotation.OptIn(markerClass = [ExperimentalLensFacing::class])
     private fun hasNativeExternalCamera(provider: ProcessCameraProvider): Boolean {
         val externalSelector = CameraSelector.Builder()
             .requireLensFacing(CameraSelector.LENS_FACING_EXTERNAL)
@@ -185,6 +258,7 @@ class CameraController(private val context: Context) {
         return runCatching { provider.hasCamera(externalSelector) }.getOrDefault(false)
     }
 
+    @androidx.annotation.OptIn(markerClass = [ExperimentalLensFacing::class])
     private fun selectAvailableCamera(
         provider: ProcessCameraProvider,
         preferredFacing: CameraFacing
@@ -216,9 +290,18 @@ class CameraController(private val context: Context) {
         }
     }
 
+    suspend fun prepareShot() {
+        if (_activeBackend.value == CameraBackend.USB_PTP) {
+            usbPtpCameraManager.prepareShot()
+        }
+    }
+
     suspend fun takePhoto(outputFile: File): Result<File> {
         if (_activeBackend.value == CameraBackend.UVC) {
             return uvcCameraManager.takePhoto(outputFile)
+        }
+        if (_activeBackend.value == CameraBackend.USB_PTP) {
+            return usbPtpCameraManager.takePhoto(outputFile)
         }
 
         val capture = imageCapture
@@ -248,9 +331,21 @@ class CameraController(private val context: Context) {
     }
 
     fun unbind() {
+        bindGeneration.incrementAndGet()
         runCatching { cameraProvider?.unbindAll() }
         imageCapture = null
         uvcCameraManager.release()
+        // Keep USB PTP session warm across Review/Retake/Next Guest so DSLR does not drop/reset between screens.
+        usbPtpCameraManager.pausePreview()
+        _bindState.value = CameraBindState.Idle
+    }
+
+    fun releaseAll() {
+        bindGeneration.incrementAndGet()
+        runCatching { cameraProvider?.unbindAll() }
+        imageCapture = null
+        uvcCameraManager.release()
+        usbPtpCameraManager.release()
         _bindState.value = CameraBindState.Idle
     }
 

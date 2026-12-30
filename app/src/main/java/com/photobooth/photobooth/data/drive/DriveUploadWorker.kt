@@ -8,11 +8,9 @@ import com.photobooth.photobooth.data.db.PhotoboothDatabase
 import com.photobooth.photobooth.data.repository.SessionRepository
 import com.photobooth.photobooth.data.settings.SettingsRepository
 import com.photobooth.photobooth.domain.model.UploadStatus
+import com.photobooth.photobooth.util.SessionStorageHelper
 import kotlinx.coroutines.flow.first
 import java.io.File
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 /**
  * WorkManager worker that drains all PENDING/FAILED photobooth sessions and uploads
@@ -95,7 +93,6 @@ class DriveUploadWorker(
         }
 
         var shouldRetry = false
-        val stampFmt = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US)
 
         for (session in pendingSessions) {
             val bundleFiles = buildList {
@@ -110,75 +107,56 @@ class DriveUploadWorker(
                 continue
             }
 
-            if (bundleFiles.size == 1) {
-                val single = bundleFiles.first()
-                val mimeType = mimeTypeFor(single)
-                when (val uploadRes = withTokenRetry { tok -> driveClient.uploadFile(tok, folderId, single, mimeType) }) {
-                    is DriveApiResult.Success -> {
+            val sessionFolderName = SessionStorageHelper.resolveSessionSubfolder(
+                resultFile = File(session.resultPath),
+                fallbackTimestampMs = session.createdAt
+            )
+            val sessionFolderRes = withTokenRetry { tok ->
+                driveClient.findOrCreatePublicSessionFolder(tok, folderId, sessionFolderName)
+            }
+            when (sessionFolderRes) {
+                is DriveApiResult.Success -> {
+                    val sessionFolder = sessionFolderRes.value
+                    var allUploaded = true
+                    var retryableFail = false
+                    for (file in bundleFiles) {
+                        val res = withTokenRetry { tok ->
+                            driveClient.uploadFile(tok, sessionFolder.fileId, file, mimeTypeFor(file))
+                        }
+                        when (res) {
+                            is DriveApiResult.Success -> Unit
+                            is DriveApiResult.RetryableError -> {
+                                allUploaded = false
+                                retryableFail = true
+                                break
+                            }
+                            DriveApiResult.Unauthorized,
+                            is DriveApiResult.PermanentError -> {
+                                allUploaded = false
+                                break
+                            }
+                        }
+                    }
+                    if (allUploaded) {
                         sessionRepository.markUploaded(
                             id = session.id,
-                            fileId = uploadRes.value.fileId,
-                            webLink = uploadRes.value.webLink
+                            fileId = sessionFolder.fileId,
+                            webLink = sessionFolder.webLink
                         )
-                    }
-                    is DriveApiResult.RetryableError -> {
+                    } else if (retryableFail) {
                         sessionRepository.updateUploadStatus(session.id, UploadStatus.PENDING)
                         shouldRetry = true
-                    }
-                    DriveApiResult.Unauthorized,
-                    is DriveApiResult.PermanentError -> {
+                    } else {
                         sessionRepository.updateUploadStatus(session.id, UploadStatus.FAILED)
                     }
                 }
-            } else {
-                val sessionFolderName = "Sesi_${stampFmt.format(Date(session.createdAt))}"
-                val sessionFolderRes = withTokenRetry { tok ->
-                    driveClient.createPublicSessionFolder(tok, folderId, sessionFolderName)
+                is DriveApiResult.RetryableError -> {
+                    sessionRepository.updateUploadStatus(session.id, UploadStatus.PENDING)
+                    shouldRetry = true
                 }
-                when (sessionFolderRes) {
-                    is DriveApiResult.Success -> {
-                        val sessionFolder = sessionFolderRes.value
-                        var allUploaded = true
-                        var retryableFail = false
-                        for (file in bundleFiles) {
-                            val res = withTokenRetry { tok ->
-                                driveClient.uploadFile(tok, sessionFolder.fileId, file, mimeTypeFor(file))
-                            }
-                            when (res) {
-                                is DriveApiResult.Success -> Unit
-                                is DriveApiResult.RetryableError -> {
-                                    allUploaded = false
-                                    retryableFail = true
-                                    break
-                                }
-                                DriveApiResult.Unauthorized,
-                                is DriveApiResult.PermanentError -> {
-                                    allUploaded = false
-                                    break
-                                }
-                            }
-                        }
-                        if (allUploaded) {
-                            sessionRepository.markUploaded(
-                                id = session.id,
-                                fileId = sessionFolder.fileId,
-                                webLink = sessionFolder.webLink
-                            )
-                        } else if (retryableFail) {
-                            sessionRepository.updateUploadStatus(session.id, UploadStatus.PENDING)
-                            shouldRetry = true
-                        } else {
-                            sessionRepository.updateUploadStatus(session.id, UploadStatus.FAILED)
-                        }
-                    }
-                    is DriveApiResult.RetryableError -> {
-                        sessionRepository.updateUploadStatus(session.id, UploadStatus.PENDING)
-                        shouldRetry = true
-                    }
-                    DriveApiResult.Unauthorized,
-                    is DriveApiResult.PermanentError -> {
-                        sessionRepository.updateUploadStatus(session.id, UploadStatus.FAILED)
-                    }
+                DriveApiResult.Unauthorized,
+                is DriveApiResult.PermanentError -> {
+                    sessionRepository.updateUploadStatus(session.id, UploadStatus.FAILED)
                 }
             }
         }

@@ -421,10 +421,38 @@ class AdminViewModel(
     fun deleteTemplate(template: Template) {
         viewModelScope.launch {
             templateRepository.deleteImportedTemplate(template).onSuccess {
+                settingsRepository.setTemplateEnabled(template.id, true)
                 refreshTemplates()
                 refreshStorage()
                 setFeedback(R.string.admin_template_delete_success)
             }
+        }
+    }
+
+    fun setShowBundledTemplates(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsRepository.updateShowBundledTemplates(enabled)
+            setFeedback(
+                if (enabled) {
+                    R.string.admin_template_bundled_shown_msg
+                } else {
+                    R.string.admin_template_bundled_hidden_msg
+                }
+            )
+        }
+    }
+
+    fun toggleTemplateEnabled(template: Template, enabled: Boolean) {
+        viewModelScope.launch {
+            settingsRepository.setTemplateEnabled(template.id, enabled)
+            setFeedback(
+                res = if (enabled) {
+                    R.string.admin_template_enabled_msg
+                } else {
+                    R.string.admin_template_disabled_msg
+                },
+                formatArg = template.name
+            )
         }
     }
 

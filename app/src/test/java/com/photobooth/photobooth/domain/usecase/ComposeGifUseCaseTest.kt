@@ -122,4 +122,48 @@ class ComposeGifUseCaseTest {
         assertEquals("GIF89a", String(bytes.copyOfRange(0, 6), Charsets.US_ASCII))
         assertEquals(0x3B.toByte(), bytes.last())
     }
+
+    @Test
+    fun `AnimatedGifEncoder adapts palette per frame for smooth skin-tone gradients`() {
+        val w = 120
+        val h = 120
+        val frame1 = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val frame2 = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        try {
+            // Frame 1: smooth warm skin-tone gradient; Frame 2: smooth cool blue gradient.
+            for (y in 0 until h) {
+                for (x in 0 until w) {
+                    val t = (x + y) / (w + h - 2).toFloat()
+                    frame1.setPixel(x, y, Color.rgb((160 + t * 85).toInt(), (100 + t * 90).toInt(), (75 + t * 70).toInt()))
+                    frame2.setPixel(x, y, Color.rgb((40 + t * 70).toInt(), (110 + t * 90).toInt(), (170 + t * 80).toInt()))
+                }
+            }
+
+            val baos = ByteArrayOutputStream()
+            val enc = com.photobooth.photobooth.util.AnimatedGifEncoder().apply {
+                setRepeat(0)
+                setDelay(450)
+            }
+            assertTrue(enc.start(baos))
+            assertTrue(enc.addFrame(frame1))
+            assertTrue(enc.addFrame(frame2))
+            assertTrue(enc.finish())
+
+            val bytes = baos.toByteArray()
+            assertEquals("GIF89a", String(bytes.copyOfRange(0, 6), Charsets.US_ASCII))
+            assertEquals(0x3B.toByte(), bytes.last())
+
+            // Global Color Table starts at byte 13 (768 bytes) and should contain diverse warm tones
+            // rather than only multiples of 51 (0, 51, 102, 153, 204, 255).
+            val gct = bytes.copyOfRange(13, 13 + 768)
+            val nonWebSafeChannels = gct.count { b ->
+                val v = b.toInt() and 0xFF
+                v != 0 && v != 51 && v != 102 && v != 153 && v != 204 && v != 255
+            }
+            assertTrue("Expected adaptive non-web-safe palette entries, found $nonWebSafeChannels", nonWebSafeChannels > 30)
+        } finally {
+            frame1.recycle()
+            frame2.recycle()
+        }
+    }
 }

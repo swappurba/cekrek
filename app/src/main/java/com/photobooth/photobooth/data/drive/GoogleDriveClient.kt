@@ -43,7 +43,7 @@ class GoogleDriveClient(
     ): DriveApiResult<String> = withContext(Dispatchers.IO) {
         val escapedName = folderName.replace("\\", "\\\\").replace("'", "\\'")
         val query =
-            "name='$escapedName' and mimeType='application/vnd.google-apps.folder' and trashed=false"
+            "name='$escapedName' and 'root' in parents and mimeType='application/vnd.google-apps.folder' and trashed=false"
 
         val searchUrl = "$baseUrl/drive/v3/files".toHttpUrl().newBuilder()
             .addQueryParameter("q", query)
@@ -98,6 +98,54 @@ class GoogleDriveClient(
     ): String = withContext(Dispatchers.IO) {
         setAnyoneReaderPermission(accessToken, folderId)
         "https://drive.google.com/drive/folders/$folderId?usp=sharing"
+    }
+
+    /**
+     * Finds an existing public subfolder or creates one inside [parentFolderId] for bundling
+     * a guest's Template + GIF + MP4 + RAW photos under one QR link, preventing duplicates on retry.
+     */
+    suspend fun findOrCreatePublicSessionFolder(
+        accessToken: String,
+        parentFolderId: String,
+        folderName: String
+    ): DriveApiResult<UploadedDriveFile> = withContext(Dispatchers.IO) {
+        val escapedName = folderName.replace("\\", "\\\\").replace("'", "\\'")
+        val escapedParent = parentFolderId.replace("\\", "\\\\").replace("'", "\\'")
+        val query =
+            "name='$escapedName' and '$escapedParent' in parents and mimeType='application/vnd.google-apps.folder' and trashed=false"
+
+        val searchUrl = "$baseUrl/drive/v3/files".toHttpUrl().newBuilder()
+            .addQueryParameter("q", query)
+            .addQueryParameter("fields", "files(id,webViewLink)")
+            .addQueryParameter("spaces", "drive")
+            .build()
+
+        val searchReq = Request.Builder()
+            .url(searchUrl)
+            .header("Authorization", "Bearer $accessToken")
+            .get()
+            .build()
+
+        when (val searchRes = executeJson(searchReq)) {
+            is DriveApiResult.Success -> {
+                val files = searchRes.value.optJSONArray("files")
+                if (files != null && files.length() > 0) {
+                    val existing = files.getJSONObject(0)
+                    val existingId = existing.getString("id")
+                    val fallbackLink = "https://drive.google.com/drive/folders/$existingId?usp=sharing"
+                    val webLink = existing.optString("webViewLink").takeIf { it.isNotBlank() } ?: fallbackLink
+                    setAnyoneReaderPermission(accessToken, existingId)
+                    return@withContext DriveApiResult.Success(
+                        UploadedDriveFile(fileId = existingId, webLink = webLink)
+                    )
+                }
+            }
+            is DriveApiResult.Unauthorized -> return@withContext DriveApiResult.Unauthorized
+            is DriveApiResult.RetryableError -> return@withContext searchRes
+            is DriveApiResult.PermanentError -> return@withContext searchRes
+        }
+
+        createPublicSessionFolder(accessToken, parentFolderId, folderName)
     }
 
     /**

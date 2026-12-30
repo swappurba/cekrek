@@ -63,8 +63,34 @@ class GoogleDriveClientTest {
         assertTrue(result is DriveApiResult.Success)
         assertEquals("new-folder-99", (result as DriveApiResult.Success).value)
         assertEquals(2, server.requestCount)
-        val createRequest = server.takeRequest().let { server.takeRequest() }
+        val searchRequest = server.takeRequest()
+        assertTrue(searchRequest.requestUrl?.queryParameter("q")?.contains("'root' in parents") == true)
+        val createRequest = server.takeRequest()
         assertTrue(createRequest.body.readUtf8().contains("Photobooth Acara"))
+    }
+
+    @Test
+    fun `findOrCreatePublicSessionFolder reuses existing session folder on retry`() = runTest {
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setBody("""{"files":[{"id":"existing-sess-12","webViewLink":"https://drive.google.com/drive/folders/existing-sess-12"}]}""")
+        )
+        server.enqueue(MockResponse().setResponseCode(200).setBody("""{"id":"anyone"}"""))
+
+        val result = client.findOrCreatePublicSessionFolder(
+            accessToken = "token-abc",
+            parentFolderId = "parent-folder-1",
+            folderName = "Sesi_20261230_233052"
+        )
+
+        assertTrue(result is DriveApiResult.Success)
+        val folder = (result as DriveApiResult.Success).value
+        assertEquals("existing-sess-12", folder.fileId)
+        assertEquals("https://drive.google.com/drive/folders/existing-sess-12", folder.webLink)
+        assertEquals(2, server.requestCount)
+        val searchReq = server.takeRequest()
+        assertTrue(searchReq.requestUrl?.queryParameter("q")?.contains("'parent-folder-1' in parents") == true)
     }
 
     @Test

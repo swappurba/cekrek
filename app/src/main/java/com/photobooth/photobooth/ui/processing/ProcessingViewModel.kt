@@ -94,6 +94,7 @@ class ProcessingViewModel(
             val isGifMode = mode == CaptureMode.GIF
             val bundleEnabled = settings.saveBundleEnabled
             val sessionStamp = storageHelper.createSessionStamp()
+            val sessionSubfolder = storageHelper.sessionSubfolderName(sessionStamp)
 
             val primaryFileName = if (bundleEnabled) {
                 val suffix = if (isGifMode) "GIF.gif" else "Template.jpg"
@@ -103,7 +104,8 @@ class ProcessingViewModel(
             }
             val resultFile = storageHelper.createResultFile(
                 isGif = isGifMode,
-                fileName = primaryFileName
+                fileName = primaryFileName,
+                sessionStamp = sessionStamp
             )
             val inputFiles = photoPaths.map { File(it) }
             val customStickerProvider: (String) -> InputStream = { uri ->
@@ -156,7 +158,8 @@ class ProcessingViewModel(
                     val companionGifFile = if (bundleEnabled && mode == CaptureMode.STRIP && inputFiles.size >= 2) {
                         val gifDest = storageHelper.createResultFile(
                             isGif = true,
-                            fileName = "Cekrek_${sessionStamp}_GIF.gif"
+                            fileName = "Cekrek_${sessionStamp}_GIF.gif",
+                            sessionStamp = sessionStamp
                         )
                         composeGifUseCase.composeCompanionGif(
                             photoFiles = inputFiles,
@@ -180,7 +183,8 @@ class ProcessingViewModel(
                     val companionMp4File = if (settings.exportMp4Enabled && inputFiles.size >= 2) {
                         val mp4Dest = storageHelper.createResultFile(
                             isGif = false,
-                            fileName = "Cekrek_${sessionStamp}_Boomerang.mp4"
+                            fileName = "Cekrek_${sessionStamp}_Boomerang.mp4",
+                            sessionStamp = sessionStamp
                         )
                         composeMp4UseCase.composeBoomerang(
                             photoFiles = inputFiles,
@@ -209,7 +213,8 @@ class ProcessingViewModel(
                         }
                         saveToGalleryUseCase.saveBundle(
                             sourceFiles = allFiles,
-                            saveFolder = settings.saveFolder
+                            saveFolder = settings.saveFolder,
+                            subFolder = sessionSubfolder
                         ).isSuccess
                     } else {
                         false

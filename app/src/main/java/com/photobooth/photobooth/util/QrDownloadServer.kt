@@ -68,9 +68,10 @@ class QrDownloadServer {
         downloadButtonLabel: String
     ) {
         client.use { socket ->
+            runCatching { socket.soTimeout = CLIENT_SOCKET_TIMEOUT_MS }
             val reader = BufferedReader(InputStreamReader(socket.getInputStream()))
-            val requestLine = reader.readLine() ?: return
-            val path = requestLine.split(" ").getOrNull(1) ?: "/"
+            val requestLine = runCatching { reader.readLine() }.getOrNull() ?: return
+            val path = stripQueryString(requestLine.split(" ").getOrNull(1) ?: "/")
             val out = socket.getOutputStream()
 
             val file = targetFile
@@ -175,5 +176,12 @@ class QrDownloadServer {
         }
         return (candidates.firstOrNull { it.isSiteLocalAddress } ?: candidates.firstOrNull())
             ?.hostAddress
+    }
+
+    internal companion object {
+        private const val CLIENT_SOCKET_TIMEOUT_MS = 10_000
+
+        internal fun stripQueryString(rawPath: String): String =
+            rawPath.substringBefore('?').ifEmpty { "/" }
     }
 }

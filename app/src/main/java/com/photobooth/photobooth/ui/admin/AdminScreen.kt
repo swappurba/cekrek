@@ -72,6 +72,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -335,6 +336,10 @@ fun AdminScreen(
             when (uiState.selectedTab) {
                 AdminTab.TEMPLATES -> TemplatesTab(
                     templates = uiState.templates,
+                    showBundledTemplates = uiState.settings.showBundledTemplates,
+                    disabledTemplateIds = uiState.settings.disabledTemplateIds,
+                    onToggleBundledTemplates = viewModel::setShowBundledTemplates,
+                    onToggleTemplateEnabled = viewModel::toggleTemplateEnabled,
                     onImportTemplate = viewModel::importTemplate,
                     onEditTemplate = viewModel::openSlotEditor,
                     onDeleteTemplate = viewModel::deleteTemplate
@@ -451,6 +456,10 @@ private fun AdminTabButton(
 @Composable
 private fun TemplatesTab(
     templates: List<Template>,
+    showBundledTemplates: Boolean,
+    disabledTemplateIds: Set<String>,
+    onToggleBundledTemplates: (Boolean) -> Unit,
+    onToggleTemplateEnabled: (Template, Boolean) -> Unit,
     onImportTemplate: (String, android.net.Uri) -> Unit,
     onEditTemplate: (Template) -> Unit,
     onDeleteTemplate: (Template) -> Unit
@@ -493,6 +502,47 @@ private fun TemplatesTab(
             )
         }
 
+        Spacer(modifier = Modifier.height(10.dp))
+
+        // Global switch to hide/show all built-in templates with one tap.
+        Surface(
+            shape = RoundedCornerShape(18.dp),
+            color = StudioCardSurface,
+            border = BorderStroke(1.dp, StudioBorder),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.admin_template_show_bundled_title),
+                        style = MaterialTheme.typography.titleSmall.copy(
+                            fontWeight = FontWeight.SemiBold
+                        ),
+                        color = CekrekNavy
+                    )
+                    Text(
+                        text = stringResource(R.string.admin_template_show_bundled_desc),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MutedSlate
+                    )
+                }
+                Switch(
+                    checked = showBundledTemplates,
+                    onCheckedChange = onToggleBundledTemplates,
+                    colors = SwitchDefaults.colors(
+                        checkedTrackColor = CekrekCoral,
+                        checkedThumbColor = Color.White
+                    )
+                )
+            }
+        }
+
         Spacer(modifier = Modifier.height(12.dp))
 
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -504,12 +554,18 @@ private fun TemplatesTab(
                 modifier = Modifier.fillMaxSize()
             ) {
                 items(templates, key = { it.id }) { template ->
+                    val blockedByBundledSwitch = template.isBundled && !showBundledTemplates
+                    val isIndividuallyEnabled = template.id !in disabledTemplateIds
+                    val isActive = !blockedByBundledSwitch && isIndividuallyEnabled
+
                     Surface(
                         shape = RoundedCornerShape(20.dp),
                         color = StudioCardSurface,
                         border = BorderStroke(1.dp, StudioBorder),
                         shadowElevation = 1.dp,
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .alpha(if (isActive) 1f else 0.58f)
                     ) {
                         Column(
                             modifier = Modifier
@@ -560,10 +616,15 @@ private fun TemplatesTab(
                                         R.string.template_slot_count,
                                         template.slots.size
                                     )
+                                    val statusSuffix = if (isActive) {
+                                        ""
+                                    } else {
+                                        " • ${stringResource(R.string.admin_template_disabled_badge)}"
+                                    }
                                     Text(
-                                        text = "$badge • $slotCount • ${template.canvasWidth}×${template.canvasHeight}",
+                                        text = "$badge • $slotCount • ${template.canvasWidth}×${template.canvasHeight}$statusSuffix",
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = MutedSlate
+                                        color = if (isActive) MutedSlate else ErrorCoral
                                     )
                                 }
 
@@ -573,6 +634,18 @@ private fun TemplatesTab(
                                         onDelete = { onDeleteTemplate(template) }
                                     )
                                 }
+
+                                Switch(
+                                    checked = isActive,
+                                    enabled = !blockedByBundledSwitch,
+                                    onCheckedChange = { checked ->
+                                        onToggleTemplateEnabled(template, checked)
+                                    },
+                                    colors = SwitchDefaults.colors(
+                                        checkedTrackColor = CekrekCoral,
+                                        checkedThumbColor = Color.White
+                                    )
+                                )
                             }
 
                             if (!isWide && !template.isBundled) {

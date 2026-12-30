@@ -22,14 +22,11 @@ class SaveToGalleryUseCase(private val context: Context) {
     suspend fun save(
         sourceFile: File,
         saveFolder: String = PhotoboothSettings.DEFAULT_SAVE_FOLDER,
-        preserveFileName: Boolean = false
+        preserveFileName: Boolean = false,
+        subFolder: String? = null
     ): Result<Uri> = withContext(Dispatchers.IO) {
         runCatching {
             require(sourceFile.exists()) { "Result file does not exist" }
-            val safeFolder = saveFolder
-                .replace(Regex("[^A-Za-z0-9 _-]"), "")
-                .trim()
-                .ifEmpty { PhotoboothSettings.DEFAULT_SAVE_FOLDER }
             val extLower = sourceFile.extension.lowercase()
             val isGif = extLower == "gif"
             val isMp4 = extLower == "mp4"
@@ -48,6 +45,7 @@ class SaveToGalleryUseCase(private val context: Context) {
             } else {
                 "Photobooth_${System.currentTimeMillis()}.$ext"
             }
+            val relativeSubFolder = buildRelativeSubFolder(saveFolder, subFolder)
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 val contentUri = if (isMp4) {
@@ -63,7 +61,7 @@ class SaveToGalleryUseCase(private val context: Context) {
                 val values = ContentValues().apply {
                     put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
                     put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
-                    put(MediaStore.MediaColumns.RELATIVE_PATH, "$relativeRoot/$safeFolder")
+                    put(MediaStore.MediaColumns.RELATIVE_PATH, "$relativeRoot/$relativeSubFolder")
                     put(MediaStore.MediaColumns.IS_PENDING, 1)
                 }
 
@@ -92,7 +90,7 @@ class SaveToGalleryUseCase(private val context: Context) {
                     Environment.getExternalStoragePublicDirectory(
                         if (isMp4) Environment.DIRECTORY_MOVIES else Environment.DIRECTORY_PICTURES
                     ),
-                    safeFolder
+                    relativeSubFolder
                 ).apply { mkdirs() }
                 val destFile = File(targetDir, fileName)
                 sourceFile.inputStream().use { input ->
@@ -113,7 +111,8 @@ class SaveToGalleryUseCase(private val context: Context) {
 
     suspend fun saveBundle(
         sourceFiles: List<File>,
-        saveFolder: String = PhotoboothSettings.DEFAULT_SAVE_FOLDER
+        saveFolder: String = PhotoboothSettings.DEFAULT_SAVE_FOLDER,
+        subFolder: String? = null
     ): Result<List<Uri>> = withContext(Dispatchers.IO) {
         runCatching {
             val existing = sourceFiles.filter { it.exists() }
@@ -122,9 +121,22 @@ class SaveToGalleryUseCase(private val context: Context) {
                 save(
                     sourceFile = file,
                     saveFolder = saveFolder,
-                    preserveFileName = true
+                    preserveFileName = true,
+                    subFolder = subFolder
                 ).getOrThrow()
             }
+        }
+    }
+
+    internal companion object {
+        fun sanitizeFolderSegment(name: String): String =
+            name.replace(Regex("[^A-Za-z0-9 _-]"), "").trim()
+
+        fun buildRelativeSubFolder(saveFolder: String, subFolder: String?): String {
+            val safeRoot = sanitizeFolderSegment(saveFolder)
+                .ifEmpty { PhotoboothSettings.DEFAULT_SAVE_FOLDER }
+            val safeSub = subFolder?.let(::sanitizeFolderSegment).orEmpty()
+            return if (safeSub.isNotEmpty()) "$safeRoot/$safeSub" else safeRoot
         }
     }
 }

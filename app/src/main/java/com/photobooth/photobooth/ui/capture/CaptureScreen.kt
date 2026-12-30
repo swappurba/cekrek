@@ -107,16 +107,19 @@ fun CaptureScreen(
 
     LaunchedEffect(
         lifecycleOwner,
+        uiState.isSettingsLoaded,
         uiState.settings.cameraFacing,
         uiState.settings.mirrorPreview,
         bindGeneration
     ) {
+        if (!uiState.isSettingsLoaded) return@LaunchedEffect
         cameraController.bind(
             lifecycleOwner = lifecycleOwner,
             previewView = previewView,
             uvcTextureView = uvcTextureView,
             facing = uiState.settings.cameraFacing,
-            mirrorPreview = uiState.settings.mirrorPreview
+            mirrorPreview = uiState.settings.mirrorPreview,
+            forceReconnect = bindGeneration > 0
         )
     }
 
@@ -134,7 +137,7 @@ fun CaptureScreen(
         val isShortLandscape = maxWidth > maxHeight && maxHeight < 520.dp
         val isTablet = maxWidth >= 600.dp && maxHeight >= 520.dp
 
-        if (activeBackend == CameraBackend.UVC) {
+        if (activeBackend == CameraBackend.UVC || activeBackend == CameraBackend.USB_PTP) {
             AndroidView(
                 factory = { uvcTextureView },
                 modifier = Modifier.fillMaxSize()
@@ -349,6 +352,15 @@ fun CaptureScreen(
                             color = MutedSlate,
                             textAlign = TextAlign.Center
                         )
+                        if (!uiState.errorDetail.isNullOrBlank()) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = uiState.errorDetail.orEmpty(),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MutedSlate.copy(alpha = 0.85f),
+                                textAlign = TextAlign.Center
+                            )
+                        }
                         Spacer(modifier = Modifier.height(24.dp))
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -375,8 +387,8 @@ fun CaptureScreen(
                             }
                             Button(
                                 onClick = {
+                                    viewModel.prepareForReconnect()
                                     bindGeneration++
-                                    viewModel.retrySequence()
                                 },
                                 shape = RoundedCornerShape(18.dp),
                                 colors = ButtonDefaults.buttonColors(

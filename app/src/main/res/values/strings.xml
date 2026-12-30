@@ -49,7 +49,7 @@
     <string name="capture_processing">Memproses foto Anda…</string>
     <string name="capture_camera_error_title">Kamera Tidak Dapat Dibuka</string>
     <string name="capture_camera_error_message">Terjadi kendala saat menyiapkan kamera. Pastikan kamera tidak sedang digunakan aplikasi lain.</string>
-    <string name="capture_external_camera_error_message">Kamera eksternal (Webcam / Capture Card DSLR atau Mirrorless) belum terdeteksi atau izin USB belum diberikan. Sambungkan kabel USB OTG lalu tekan Coba Lagi.</string>
+    <string name="capture_external_camera_error_message">Kamera eksternal (Canon / Nikon / Sony / Fujifilm / Webcam / Capture Card) belum terdeteksi atau izin USB belum diberikan. Pastikan kabel OTG terpasang, kamera di mode Tether/PC Remote, lalu tekan Coba Lagi.</string>
     <string name="capture_capture_error_message">Gagal mengambil foto. Silakan coba lagi.</string>
     <string name="capture_compose_error_message">Gagal memproses foto dengan bingkai. Silakan coba lagi.</string>
     <string name="capture_retry_button">Coba Lagi</string>
@@ -154,6 +154,13 @@
     <string name="admin_template_import_success">Template berhasil diimpor. Silakan atur slot foto.</string>
     <string name="admin_template_import_error">Gagal mengimpor PNG. Pastikan file valid.</string>
     <string name="admin_template_delete_success">Template kustom dihapus.</string>
+    <string name="admin_template_show_bundled_title">Tampilkan Template Bawaan</string>
+    <string name="admin_template_show_bundled_desc">Nonaktifkan jika hanya ingin menampilkan template kustom acara Anda</string>
+    <string name="admin_template_bundled_shown_msg">Semua template bawaan kembali ditampilkan.</string>
+    <string name="admin_template_bundled_hidden_msg">Semua template bawaan dinonaktifkan dari pilihan tamu.</string>
+    <string name="admin_template_enabled_msg">Template %1$s diaktifkan.</string>
+    <string name="admin_template_disabled_msg">Template %1$s dinonaktifkan.</string>
+    <string name="admin_template_disabled_badge">Nonaktif</string>
     <string name="admin_slot_editor_title">Atur Slot Template</string>
     <string name="admin_slot_add_button">Tambah Slot</string>
     <string name="admin_slot_remove_button">Hapus Slot</string>
@@ -212,7 +219,7 @@
     <string name="admin_camera_front">Depan</string>
     <string name="admin_camera_back">Belakang</string>
     <string name="admin_camera_external">Eksternal (DSLR / Webcam)</string>
-    <string name="admin_camera_external_hint">Mendukung Webcam USB dan kamera DSLR/Mirrorless lewat HDMI Capture Card atau mode USB Webcam via OTG.</string>
+    <string name="admin_camera_external_hint">Mendukung Webcam USB, HDMI Capture Card, serta koneksi langsung DSLR/Mirrorless (Canon EOS, Nikon, Sony PC Remote, Fujifilm, Panasonic, Olympus, dan kamera PTP standar) via kabel OTG.</string>
     <string name="admin_session_mirror">Cermin Preview Kamera</string>
     <string name="admin_session_sound">Suara Hitung Mundur &amp; Shutter</string>
     <string name="admin_session_framing">Panduan Bingkai Rasio Kamera</string>

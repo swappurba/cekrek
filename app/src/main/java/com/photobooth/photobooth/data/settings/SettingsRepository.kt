@@ -7,7 +7,9 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.photobooth.photobooth.domain.model.Template
 import com.photobooth.photobooth.util.PinHasher
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -48,8 +50,15 @@ data class PhotoboothSettings(
     val driveFolderName: String = DEFAULT_DRIVE_FOLDER,
     val driveCustomUrl: String = "",
     val driveFolderWebLink: String = "",
-    val driveAccountEmail: String = ""
+    val driveAccountEmail: String = "",
+    val showBundledTemplates: Boolean = true,
+    val disabledTemplateIds: Set<String> = emptySet()
 ) {
+    fun isTemplateEnabled(template: Template): Boolean {
+        if (template.isBundled && !showBundledTemplates) return false
+        return template.id !in disabledTemplateIds
+    }
+
     fun resolvePreferredDriveUrl(sessionDriveWebLink: String? = null): String? {
         return driveCustomUrl.trim().takeIf { it.isNotBlank() }
             ?: sessionDriveWebLink?.trim()?.takeIf { it.isNotBlank() }
@@ -92,6 +101,8 @@ class SettingsRepository(private val context: Context) {
         val DRIVE_CUSTOM_URL = stringPreferencesKey("drive_custom_url")
         val DRIVE_FOLDER_WEB_LINK = stringPreferencesKey("drive_folder_web_link")
         val DRIVE_ACCOUNT_EMAIL = stringPreferencesKey("drive_account_email")
+        val SHOW_BUNDLED_TEMPLATES = booleanPreferencesKey("show_bundled_templates")
+        val DISABLED_TEMPLATE_IDS = stringSetPreferencesKey("disabled_template_ids")
     }
 
     val settings: Flow<PhotoboothSettings> = context.settingsDataStore.data.map { prefs ->
@@ -144,7 +155,9 @@ class SettingsRepository(private val context: Context) {
             driveFolderName = driveFolderName,
             driveCustomUrl = prefs[Keys.DRIVE_CUSTOM_URL] ?: "",
             driveFolderWebLink = prefs[Keys.DRIVE_FOLDER_WEB_LINK] ?: "",
-            driveAccountEmail = prefs[Keys.DRIVE_ACCOUNT_EMAIL] ?: ""
+            driveAccountEmail = prefs[Keys.DRIVE_ACCOUNT_EMAIL] ?: "",
+            showBundledTemplates = prefs[Keys.SHOW_BUNDLED_TEMPLATES] ?: true,
+            disabledTemplateIds = prefs[Keys.DISABLED_TEMPLATE_IDS] ?: emptySet()
         )
     }
 
@@ -267,6 +280,24 @@ class SettingsRepository(private val context: Context) {
                 prefs[Keys.DRIVE_AUTO_UPLOAD_ENABLED] = false
                 prefs[Keys.DRIVE_FOLDER_WEB_LINK] = ""
             }
+        }
+    }
+
+    suspend fun updateShowBundledTemplates(enabled: Boolean) {
+        context.settingsDataStore.edit { prefs ->
+            prefs[Keys.SHOW_BUNDLED_TEMPLATES] = enabled
+        }
+    }
+
+    suspend fun setTemplateEnabled(templateId: String, enabled: Boolean) {
+        context.settingsDataStore.edit { prefs ->
+            val current = prefs[Keys.DISABLED_TEMPLATE_IDS]?.toMutableSet() ?: mutableSetOf()
+            if (enabled) {
+                current.remove(templateId)
+            } else {
+                current.add(templateId)
+            }
+            prefs[Keys.DISABLED_TEMPLATE_IDS] = current
         }
     }
 

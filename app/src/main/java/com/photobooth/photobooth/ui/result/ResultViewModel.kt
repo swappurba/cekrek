@@ -13,6 +13,7 @@ import com.photobooth.photobooth.domain.usecase.SaveToGalleryUseCase
 import com.photobooth.photobooth.print.PhotoboothPrintHelper
 import com.photobooth.photobooth.util.QrCodeGenerator
 import com.photobooth.photobooth.util.QrDownloadServer
+import com.photobooth.photobooth.util.SessionStorageHelper
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -183,15 +184,22 @@ class ResultViewModel(
             } else {
                 listOf(File(resultFilePath))
             }
+            val sessionSubfolder = SessionStorageHelper.resolveSessionSubfolder(
+                resultFile = File(resultFilePath),
+                fallbackTimestampMs = session?.createdAt ?: System.currentTimeMillis()
+            )
             val result = if (bundleFiles.size > 1) {
                 saveToGalleryUseCase.saveBundle(
                     sourceFiles = bundleFiles,
-                    saveFolder = currentSettings.saveFolder
+                    saveFolder = currentSettings.saveFolder,
+                    subFolder = sessionSubfolder
                 ).map { Unit }
             } else {
                 saveToGalleryUseCase.save(
                     sourceFile = File(resultFilePath),
-                    saveFolder = currentSettings.saveFolder
+                    saveFolder = currentSettings.saveFolder,
+                    preserveFileName = true,
+                    subFolder = sessionSubfolder
                 ).map { Unit }
             }
             result.fold(
