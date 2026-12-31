@@ -1080,140 +1080,87 @@ class UsbPtpCameraManager(
             drainEosEvents(t)
 
             val handlesBefore = runCatching { t.getObjectHandles() }.getOrDefault(emptyList())
-
-            var triggered = false
-            var lastTriggerRc = 0
-            if (UsbPtpProtocol.OC_CANON_EOS_REMOTE_RELEASE_ON in deviceInfo.supportedOps) {
-                val wasHalfPressed = halfPressPrepared
-                halfPressPrepared = false
-                try {
-                    if (!wasHalfPressed) {
-                        val half = t.getData(UsbPtpProtocol.OC_CANON_EOS_REMOTE_RELEASE_ON, 1, 0)
-                        if (half.responseCode != UsbPtpProtocol.RC_OK) {
-                            // Retry with AF bypass flag (1) if lens cannot confirm AF on half-press.
-                            t.getData(UsbPtpProtocol.OC_CANON_EOS_REMOTE_RELEASE_ON, 1, 1)
-                        }
-                        delay(120)
-                    }
-                    for (attempt in 0 until 4) {
-                        val full = t.getData(
-                            UsbPtpProtocol.OC_CANON_EOS_REMOTE_RELEASE_ON,
-                            2,
-                            0,
-                            timeoutMs = 8000
-                        )
-                        lastTriggerRc = full.responseCode
-                        if (lastTriggerRc == UsbPtpProtocol.RC_OK) {
-                            triggered = true
-                            break
-                        }
-                        val fullBypass = t.getData(
-                            UsbPtpProtocol.OC_CANON_EOS_REMOTE_RELEASE_ON,
-                            2,
-                            1,
-                            timeoutMs = 8000
-                        )
-                        lastTriggerRc = fullBypass.responseCode
-                        if (lastTriggerRc == UsbPtpProtocol.RC_OK) {
-                            triggered = true
-                            break
-                        }
-                        if (lastTriggerRc != UsbPtpProtocol.RC_DEVICE_BUSY) break
-                        delay(150)
-                    }
-                    if (triggered) delay(140)
-                } finally {
-                    runCatching { t.getData(UsbPtpProtocol.OC_CANON_EOS_REMOTE_RELEASE_OFF, 2) }
-                    runCatching { t.getData(UsbPtpProtocol.OC_CANON_EOS_REMOTE_RELEASE_OFF, 1) }
-                }
-            }
-
-            if (!triggered && UsbPtpProtocol.OC_CANON_EOS_REMOTE_RELEASE in deviceInfo.supportedOps) {
-                for (attempt in 0 until 6) {
-                    val rel = t.getData(
-                        UsbPtpProtocol.OC_CANON_EOS_REMOTE_RELEASE,
-                        timeoutMs = 8000
-                    )
-                    lastTriggerRc = rel.responseCode
-                    if (lastTriggerRc == UsbPtpProtocol.RC_OK) {
-                        triggered = true
-                        break
-                    }
-                    if (lastTriggerRc != UsbPtpProtocol.RC_DEVICE_BUSY) break
-                    delay(150)
-                }
-            }
-
-            if (!triggered) {
-                val init = t.getData(UsbPtpProtocol.OC_INITIATE_CAPTURE, 0, 0, timeoutMs = 8000)
-                check(init.responseCode == UsbPtpProtocol.RC_OK) {
-                    "Canon EOS trigger failed: 0x${lastTriggerRc.toString(16)} / 0x${init.responseCode.toString(16)}"
-                }
-                return waitForNewHandleAndDownload(t, handlesBefore)
-            }
-
-            val captureStartedAtMs = System.currentTimeMillis()
-            val deadline = captureStartedAtMs + CAPTURE_IMAGE_WAIT_MS
-            var lastHandleCheckAtMs = 0L
-            var candidateEvent: CanonEosEvent? = null
-            var lastEventError: Throwable? = null
-            var consecutiveEventErrors = 0
             val seenEventCodes = LinkedHashSet<Int>()
-            while (System.currentTimeMillis() < deadline && candidateEvent == null) {
-                val evResult = runCatching {
-                    t.getData(UsbPtpProtocol.OC_CANON_EOS_GET_EVENT, timeoutMs = 3500)
-                }
-                if (evResult.isFailure) {
-                    lastEventError = evResult.exceptionOrNull()
-                    consecutiveEventErrors++
-                    t.clearPendingAndResetEndpoints()
-                    if (consecutiveEventErrors >= 4) {
-                        throw (lastEventError ?: IllegalStateException("Canon EOS GetEvent failed"))
-                    }
-                    delay(150)
-                    continue
-                }
-                consecutiveEventErrors = 0
-                val evBytes = evResult.getOrNull()?.data
-                if (evBytes != null) {
-                    UsbPtpProtocol.extractCanonEosEventCodes(evBytes).forEach { seenEventCodes.add(it) }
-                    val parsed = UsbPtpProtocol.parseCanonEosEvents(evBytes)
-                        .filter { it.handle != null && it.objectFormat != UsbPtpProtocol.OFC_ASSOCIATION }
-                    candidateEvent = parsed.firstOrNull {
-                        it.objectFormat == UsbPtpProtocol.OFC_EXIF_JPEG ||
-                            it.objectFormat == UsbPtpProtocol.OFC_JFIF
-                    } ?: parsed.firstOrNull()
-                    if (candidateEvent != null) break
-                }
-                val intEv = t.pollInterruptEvent()
-                if (intEv?.code == UsbPtpProtocol.EC_OBJECT_ADDED && !t.isFolderObject(intEv.param1)) {
-                    candidateEvent = CanonEosEvent(
-                        code = intEv.code,
-                        handle = intEv.param1,
-                        objectFormat = UsbPtpProtocol.OFC_EXIF_JPEG
+            val triggerTrace = mutableListOf<String>()
+            var candidateEvent: CanonEosEvent? = null
+
+            val wasHalfPressed = halfPressPrepared
+            halfPressPrepared = false
+            if (wasHalfPressed) {
+                runCatching { t.getData(UsbPtpProtocol.OC_CANON_EOS_REMOTE_RELEASE_OFF, 1, timeoutMs = 800) }
+            }
+
+            // Stage 1: On bodies supporting legacy RemoteRelease (0x910F, e.g. DIGIC 4 550D), try it first.
+            if (UsbPtpProtocol.OC_CANON_EOS_REMOTE_RELEASE in deviceInfo.supportedOps) {
+                val rc = triggerCanonRemoteRelease(t)
+                triggerTrace += "910F:0x${rc.toString(16)}"
+                if (rc == UsbPtpProtocol.RC_OK) {
+                    candidateEvent = waitForCanonCaptureEvent(
+                        t = t,
+                        handlesBefore = handlesBefore,
+                        waitMs = 4_500L,
+                        seenEventCodes = seenEventCodes
                     )
-                    break
                 }
-                // Fallback handle diff in case camera wrote directly to SD card without transfer event.
-                val now = System.currentTimeMillis()
-                if (now - captureStartedAtMs >= 1_500L && now - lastHandleCheckAtMs >= 600L) {
-                    lastHandleCheckAtMs = now
-                    val newHandles = runCatching {
-                        UsbPtpProtocol.findNewHandles(handlesBefore, t.getObjectHandles())
-                            .filterNot { t.isFolderObject(it) }
-                    }.getOrDefault(emptyList())
-                    if (newHandles.isNotEmpty()) {
-                        val h = newHandles.firstOrNull { t.isJpegObject(it) } ?: newHandles.first()
-                        candidateEvent = CanonEosEvent(
-                            code = UsbPtpProtocol.EC_CANON_EOS_OBJECT_ADDED_EX,
-                            handle = h,
-                            objectFormat = UsbPtpProtocol.OFC_EXIF_JPEG
+            }
+
+            // Stage 2: RemoteReleaseOn (0x9128) Immediate / Full-Press with AF bypass (3,1 / 2,1), then AF (2,0).
+            if (candidateEvent == null &&
+                UsbPtpProtocol.OC_CANON_EOS_REMOTE_RELEASE_ON in deviceInfo.supportedOps
+            ) {
+                val rc = triggerCanonRemoteReleaseOn(t)
+                triggerTrace += "9128:0x${rc.toString(16)}"
+                if (rc == UsbPtpProtocol.RC_OK) {
+                    candidateEvent = waitForCanonCaptureEvent(
+                        t = t,
+                        handlesBefore = handlesBefore,
+                        waitMs = 4_500L,
+                        seenEventCodes = seenEventCodes
+                    )
+                }
+            }
+
+            // Stage 3: Temporarily suspend PC Live View (EVF_OUTPUT_DEVICE=1) for older DIGIC 4 bodies
+            // whose mirror/EVF lock prevents shutter release while streaming Live View.
+            if (candidateEvent == null) {
+                runCatching {
+                    t.sendData(
+                        UsbPtpProtocol.OC_CANON_EOS_SET_DEVICE_PROP_VALUE_EX,
+                        UsbPtpProtocol.buildCanonEosSetPropPayload(
+                            UsbPtpProtocol.DPC_CANON_EOS_EVF_OUTPUT_DEVICE,
+                            1
                         )
-                        break
-                    }
+                    )
                 }
-                keepAliveIfNeeded(t)
-                delay(70)
+                delay(150)
+                try {
+                    val rc = when {
+                        UsbPtpProtocol.OC_CANON_EOS_REMOTE_RELEASE in deviceInfo.supportedOps -> {
+                            triggerCanonRemoteRelease(t).also {
+                                triggerTrace += "evf1+910F:0x${it.toString(16)}"
+                            }
+                        }
+                        UsbPtpProtocol.OC_CANON_EOS_REMOTE_RELEASE_ON in deviceInfo.supportedOps -> {
+                            triggerCanonRemoteReleaseOn(t).also {
+                                triggerTrace += "evf1+9128:0x${it.toString(16)}"
+                            }
+                        }
+                        else -> {
+                            t.getData(UsbPtpProtocol.OC_INITIATE_CAPTURE, 0, 0, timeoutMs = 8000)
+                                .responseCode.also { triggerTrace += "100E:0x${it.toString(16)}" }
+                        }
+                    }
+                    if (rc == UsbPtpProtocol.RC_OK) {
+                        candidateEvent = waitForCanonCaptureEvent(
+                            t = t,
+                            handlesBefore = handlesBefore,
+                            waitMs = 5_500L,
+                            seenEventCodes = seenEventCodes
+                        )
+                    }
+                } finally {
+                    enableEosLiveViewProps(t)
+                }
             }
 
             val target = candidateEvent ?: run {
@@ -1227,7 +1174,7 @@ class UsbPtpCameraManager(
                 error(
                     "Timed out waiting for Canon EOS photo " +
                         "[ops=${if (has9128) "9128" else "-"}/${if (has910F) "910F" else "-"}, " +
-                        "rc=0x${lastTriggerRc.toString(16)}, dest=$captureDestSummary, ev=$evList]"
+                        "try=${triggerTrace.joinToString("+")}, dest=$captureDestSummary, ev=$evList]"
                 )
             }
             val handle = target.handle!!
@@ -1247,6 +1194,129 @@ class UsbPtpCameraManager(
             drainEosEvents(t)
             return UsbPtpProtocol.extractJpegFromPayload(payload)
                 ?: error("Canon EOS photo did not contain a valid JPEG (pastikan kamera memotret JPEG atau RAW+JPEG)")
+        }
+
+        private suspend fun triggerCanonRemoteRelease(t: UsbPtpTransport): Int {
+            var relRc = 0
+            for (attempt in 0 until 6) {
+                val rel = t.getData(
+                    UsbPtpProtocol.OC_CANON_EOS_REMOTE_RELEASE,
+                    timeoutMs = 8000
+                )
+                relRc = rel.responseCode
+                if (relRc != UsbPtpProtocol.RC_DEVICE_BUSY) break
+                delay(150)
+            }
+            return relRc
+        }
+
+        private suspend fun triggerCanonRemoteReleaseOn(t: UsbPtpTransport): Int {
+            var lastRc = 0
+            try {
+                // Stage 1 half-press with AF bypass (1) so dark/MF lenses don't block shutter.
+                val half = t.getData(UsbPtpProtocol.OC_CANON_EOS_REMOTE_RELEASE_ON, 1, 1)
+                if (half.responseCode != UsbPtpProtocol.RC_OK) {
+                    t.getData(UsbPtpProtocol.OC_CANON_EOS_REMOTE_RELEASE_ON, 1, 0)
+                }
+                delay(90)
+
+                // Try Immediate (3,1) and Full (2,1) with AF bypass, falling back to AF (2,0).
+                val candidates = listOf(
+                    3 to 1,
+                    2 to 1,
+                    2 to 0
+                )
+                for (attempt in 0 until 3) {
+                    for ((stage, afFlag) in candidates) {
+                        val res = t.getData(
+                            UsbPtpProtocol.OC_CANON_EOS_REMOTE_RELEASE_ON,
+                            stage,
+                            afFlag,
+                            timeoutMs = 8000
+                        )
+                        lastRc = res.responseCode
+                        if (lastRc == UsbPtpProtocol.RC_OK) {
+                            delay(150)
+                            return lastRc
+                        }
+                    }
+                    if (lastRc != UsbPtpProtocol.RC_DEVICE_BUSY) break
+                    delay(150)
+                }
+                return lastRc
+            } finally {
+                runCatching { t.getData(UsbPtpProtocol.OC_CANON_EOS_REMOTE_RELEASE_OFF, 3) }
+                runCatching { t.getData(UsbPtpProtocol.OC_CANON_EOS_REMOTE_RELEASE_OFF, 2) }
+                runCatching { t.getData(UsbPtpProtocol.OC_CANON_EOS_REMOTE_RELEASE_OFF, 1) }
+            }
+        }
+
+        private suspend fun waitForCanonCaptureEvent(
+            t: UsbPtpTransport,
+            handlesBefore: List<Int>,
+            waitMs: Long,
+            seenEventCodes: MutableSet<Int>
+        ): CanonEosEvent? {
+            val startAt = System.currentTimeMillis()
+            val deadline = startAt + waitMs
+            var lastHandleCheckAtMs = 0L
+            var lastEventError: Throwable? = null
+            var consecutiveEventErrors = 0
+
+            while (System.currentTimeMillis() < deadline) {
+                val evResult = runCatching {
+                    t.getData(UsbPtpProtocol.OC_CANON_EOS_GET_EVENT, timeoutMs = 3500)
+                }
+                if (evResult.isFailure) {
+                    lastEventError = evResult.exceptionOrNull()
+                    consecutiveEventErrors++
+                    t.clearPendingAndResetEndpoints()
+                    if (consecutiveEventErrors >= 4) {
+                        throw (lastEventError ?: IllegalStateException("Canon EOS GetEvent failed"))
+                    }
+                    delay(150)
+                    continue
+                }
+                consecutiveEventErrors = 0
+                val evBytes = evResult.getOrNull()?.data
+                if (evBytes != null) {
+                    UsbPtpProtocol.extractCanonEosEventCodes(evBytes).forEach { seenEventCodes.add(it) }
+                    val parsed = UsbPtpProtocol.parseCanonEosEvents(evBytes)
+                        .filter { it.handle != null && it.objectFormat != UsbPtpProtocol.OFC_ASSOCIATION }
+                    val hit = parsed.firstOrNull {
+                        it.objectFormat == UsbPtpProtocol.OFC_EXIF_JPEG ||
+                            it.objectFormat == UsbPtpProtocol.OFC_JFIF
+                    } ?: parsed.firstOrNull()
+                    if (hit != null) return hit
+                }
+                val intEv = t.pollInterruptEvent()
+                if (intEv?.code == UsbPtpProtocol.EC_OBJECT_ADDED && !t.isFolderObject(intEv.param1)) {
+                    return CanonEosEvent(
+                        code = intEv.code,
+                        handle = intEv.param1,
+                        objectFormat = UsbPtpProtocol.OFC_EXIF_JPEG
+                    )
+                }
+                val now = System.currentTimeMillis()
+                if (now - startAt >= 1_500L && now - lastHandleCheckAtMs >= 600L) {
+                    lastHandleCheckAtMs = now
+                    val newHandles = runCatching {
+                        UsbPtpProtocol.findNewHandles(handlesBefore, t.getObjectHandles())
+                            .filterNot { t.isFolderObject(it) }
+                    }.getOrDefault(emptyList())
+                    if (newHandles.isNotEmpty()) {
+                        val h = newHandles.firstOrNull { t.isJpegObject(it) } ?: newHandles.first()
+                        return CanonEosEvent(
+                            code = UsbPtpProtocol.EC_CANON_EOS_OBJECT_ADDED_EX,
+                            handle = h,
+                            objectFormat = UsbPtpProtocol.OFC_EXIF_JPEG
+                        )
+                    }
+                }
+                keepAliveIfNeeded(t)
+                delay(70)
+            }
+            return null
         }
 
         private fun enableEosLiveViewProps(t: UsbPtpTransport) {
