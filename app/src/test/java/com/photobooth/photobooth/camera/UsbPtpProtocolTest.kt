@@ -164,17 +164,25 @@ class UsbPtpProtocolTest {
         buf.putShort(0)
         buf.put(ByteArray(24))
 
-        // Record 3: end sentinel (size 8, code 0)
+        // Record 3: compact 12-byte 0xC186 without format field
+        buf.putInt(12)
+        buf.putInt(UsbPtpProtocol.EC_CANON_EOS_REQUEST_OBJECT_TRANSFER)
+        buf.putInt(0x20003003)
+
+        // Record 4: end sentinel (size 8, code 0)
         buf.putInt(8)
         buf.putInt(0)
 
         val events = UsbPtpProtocol.parseCanonEosEvents(buf.array().copyOf(buf.position()))
-        assertEquals(2, events.size)
+        assertEquals(3, events.size)
         assertEquals(0x20001001, events[0].handle)
         assertTrue(events[0].isTransferRequest)
         assertEquals(UsbPtpProtocol.OFC_EXIF_JPEG, events[0].objectFormat)
         assertEquals(0x20002002, events[1].handle)
         assertEquals(false, events[1].isTransferRequest)
+        assertEquals(0x20003003, events[2].handle)
+        assertTrue(events[2].isTransferRequest)
+        assertNull(events[2].objectFormat)
     }
 
     @Test

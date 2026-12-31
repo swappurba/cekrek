@@ -130,6 +130,7 @@ internal object UsbPtpProtocol {
     const val OC_CANON_EOS_SET_EVENT_MODE = 0x9115
     const val OC_CANON_EOS_GET_EVENT = 0x9116
     const val OC_CANON_EOS_TRANSFER_COMPLETE = 0x9117
+    const val OC_CANON_EOS_SET_PC_HDD_CAPACITY = 0x911A
     const val OC_CANON_EOS_KEEP_DEVICE_ON = 0x911D
     const val OC_CANON_EOS_REMOTE_RELEASE_ON = 0x9128
     const val OC_CANON_EOS_REMOTE_RELEASE_OFF = 0x9129
@@ -138,6 +139,7 @@ internal object UsbPtpProtocol {
     const val OC_CANON_VIEWFINDER_ON = 0x900B
     const val OC_CANON_GET_VIEWFINDER_IMAGE = 0x901D
     const val RC_CANON_EOS_NOT_READY = 0xA102
+    const val DPC_CANON_EOS_CAPTURE_DESTINATION = 0xD11C
     const val DPC_CANON_EOS_EVF_OUTPUT_DEVICE = 0xD1B0
     const val DPC_CANON_EOS_EVF_MODE = 0xD1B1
     const val EC_CANON_EOS_OBJECT_ADDED_EX = 0xC181
@@ -381,10 +383,14 @@ internal object UsbPtpProtocol {
                 EC_CANON_EOS_REQUEST_OBJECT_TRANSFER,
                 EC_CANON_EOS_REQUEST_OBJECT_TRANSFER_64,
                 EC_CANON_EOS_REQUEST_OBJECT_TRANSFER_64_LFN -> {
-                    if (size >= 0x10) {
+                    if (size >= 0x0C) {
                         buf.position(offset + 0x08)
                         val handle = buf.int
-                        val format = buf.short.toInt() and 0xFFFF
+                        val format = if (size >= 0x10) {
+                            buf.short.toInt() and 0xFFFF
+                        } else {
+                            null
+                        }
                         events += CanonEosEvent(
                             code = code,
                             handle = handle,
@@ -396,11 +402,15 @@ internal object UsbPtpProtocol {
 
                 EC_CANON_EOS_OBJECT_ADDED_EX,
                 EC_CANON_EOS_OBJECT_ADDED_EX64 -> {
-                    if (size >= 0x14) {
+                    if (size >= 0x0C) {
                         buf.position(offset + 0x08)
                         val handle = buf.int
-                        buf.int // StorageID
-                        val format = buf.short.toInt() and 0xFFFF
+                        val format = if (size >= 0x14) {
+                            buf.int // StorageID
+                            buf.short.toInt() and 0xFFFF
+                        } else {
+                            null
+                        }
                         events += CanonEosEvent(
                             code = code,
                             handle = handle,
