@@ -148,6 +148,8 @@ internal object UsbPtpProtocol {
     const val EC_CANON_EOS_REQUEST_OBJECT_TRANSFER_64 = 0xC1A9
     const val EC_CANON_EOS_OBJECT_ADDED_EX64_LFN = 0xC1B6
     const val EC_CANON_EOS_REQUEST_OBJECT_TRANSFER_64_LFN = 0xC1B8
+    const val EC_CANON_EOS_REQUEST_OBJECT_TRANSFER_DT = 0xC190
+    const val EC_CANON_EOS_REQUEST_OBJECT_TRANSFER_DEVELOP = 0xC197
 
     // Nikon vendor operations, properties & events
     const val OC_NIKON_CAPTURE_SDRAM = 0x90C0
@@ -382,7 +384,9 @@ internal object UsbPtpProtocol {
             when (code) {
                 EC_CANON_EOS_REQUEST_OBJECT_TRANSFER,
                 EC_CANON_EOS_REQUEST_OBJECT_TRANSFER_64,
-                EC_CANON_EOS_REQUEST_OBJECT_TRANSFER_64_LFN -> {
+                EC_CANON_EOS_REQUEST_OBJECT_TRANSFER_64_LFN,
+                EC_CANON_EOS_REQUEST_OBJECT_TRANSFER_DT,
+                EC_CANON_EOS_REQUEST_OBJECT_TRANSFER_DEVELOP -> {
                     if (size >= 0x0C) {
                         buf.position(offset + 0x08)
                         val handle = buf.int
@@ -438,6 +442,23 @@ internal object UsbPtpProtocol {
             offset += size
         }
         return events
+    }
+
+    fun extractCanonEosEventCodes(blob: ByteArray): List<Int> {
+        if (blob.size < 8) return emptyList()
+        val buf = ByteBuffer.wrap(blob).order(ByteOrder.LITTLE_ENDIAN)
+        val codes = mutableListOf<Int>()
+        var offset = 0
+        while (offset + 8 <= blob.size) {
+            buf.position(offset)
+            val size = buf.int
+            val code = buf.int
+            if (size == 8 && code == 0) break
+            if (size < 8 || size > blob.size - offset) break
+            codes += code
+            offset += size
+        }
+        return codes
     }
 
     /**

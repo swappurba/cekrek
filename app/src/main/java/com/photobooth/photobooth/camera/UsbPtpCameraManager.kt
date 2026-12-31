@@ -936,11 +936,13 @@ class UsbPtpCameraManager(
         private var powerShotViewfinderOn = false
         private var lastKeepAliveAtMs = 0L
         private var halfPressPrepared = false
+        private var captureDestSummary = "none"
 
         override suspend fun prepareSession(t: UsbPtpTransport, deviceInfo: PtpDeviceInfo) {
             halfPressPrepared = false
             useLegacyEvfParam = false
             evfNotReadyCount = 0
+            captureDestSummary = "none"
             // Clear any stale Canon remote/event lock left from an earlier interrupted session (prevents stuck BUSY).
             runCatching { t.getData(UsbPtpProtocol.OC_CANON_EOS_SET_EVENT_MODE, 0, timeoutMs = 1000) }
             runCatching { t.getData(UsbPtpProtocol.OC_CANON_EOS_SET_REMOTE_MODE, 0, timeoutMs = 1000) }
@@ -951,7 +953,9 @@ class UsbPtpCameraManager(
             drainEosEvents(t)
             // Advertise host storage capacity and route captures to Host RAM (4) so photos
             // trigger RequestObjectTransfer immediately even without waiting on SD card writes.
-            runCatching { t.getData(UsbPtpProtocol.OC_CANON_EOS_SET_PC_HDD_CAPACITY, 0x0FFFFFFF, 0x1000, 1) }
+            val hddRc = runCatching {
+                t.getData(UsbPtpProtocol.OC_CANON_EOS_SET_PC_HDD_CAPACITY, 0x0FFFFFFF, 0x1000, 1).responseCode
+            }.getOrDefault(-1)
             runCatching {
                 val rcHost = t.sendData(
                     UsbPtpProtocol.OC_CANON_EOS_SET_DEVICE_PROP_VALUE_EX,
@@ -960,14 +964,17 @@ class UsbPtpCameraManager(
                         4
                     )
                 )
-                if (rcHost != UsbPtpProtocol.RC_OK) {
-                    t.sendData(
+                captureDestSummary = if (rcHost == UsbPtpProtocol.RC_OK) {
+                    "4(ok),hdd=0x${hddRc.toString(16)}"
+                } else {
+                    val rcBoth = t.sendData(
                         UsbPtpProtocol.OC_CANON_EOS_SET_DEVICE_PROP_VALUE_EX,
                         UsbPtpProtocol.buildCanonEosSetPropPayload(
                             UsbPtpProtocol.DPC_CANON_EOS_CAPTURE_DESTINATION,
                             5
                         )
                     )
+                    "4(0x${rcHost.toString(16)})/5(0x${rcBoth.toString(16)}),hdd=0x${hddRc.toString(16)}"
                 }
             }
             enableEosLiveViewProps(t)
@@ -1151,6 +1158,7 @@ class UsbPtpCameraManager(
             var candidateEvent: CanonEosEvent? = null
             var lastEventError: Throwable? = null
             var consecutiveEventErrors = 0
+            val seenEventCodes = LinkedHashSet<Int>()
             while (System.currentTimeMillis() < deadline && candidateEvent == null) {
                 val evResult = runCatching {
                     t.getData(UsbPtpProtocol.OC_CANON_EOS_GET_EVENT, timeoutMs = 3500)
@@ -1168,6 +1176,7 @@ class UsbPtpCameraManager(
                 consecutiveEventErrors = 0
                 val evBytes = evResult.getOrNull()?.data
                 if (evBytes != null) {
+                    UsbPtpProtocol.extractCanonEosEventCodes(evBytes).forEach { seenEventCodes.add(it) }
                     val parsed = UsbPtpProtocol.parseCanonEosEvents(evBytes)
                         .filter { it.handle != null && it.objectFormat != UsbPtpProtocol.OFC_ASSOCIATION }
                     candidateEvent = parsed.firstOrNull {
@@ -1207,7 +1216,20 @@ class UsbPtpCameraManager(
                 delay(70)
             }
 
-            val target = candidateEvent ?: error("Timed out waiting for Canon EOS photo")
+            val target = candidateEvent ?: run {
+                val has9128 = UsbPtpProtocol.OC_CANON_EOS_REMOTE_RELEASE_ON in deviceInfo.supportedOps
+                val has910F = UsbPtpProtocol.OC_CANON_EOS_REMOTE_RELEASE in deviceInfo.supportedOps
+                val evList = if (seenEventCodes.isEmpty()) {
+                    "none"
+                } else {
+                    seenEventCodes.take(8).joinToString(",") { "0x${it.toString(16)}" }
+                }
+                error(
+                    "Timed out waiting for Canon EOS photo " +
+                        "[ops=${if (has9128) "9128" else "-"}/${if (has910F) "910F" else "-"}, " +
+                        "rc=0x${lastTriggerRc.toString(16)}, dest=$captureDestSummary, ev=$evList]"
+                )
+            }
             val handle = target.handle!!
 
             val partialOpcode = when {
