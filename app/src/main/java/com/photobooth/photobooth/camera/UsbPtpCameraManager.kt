@@ -928,13 +928,20 @@ class UsbPtpCameraManager(
      */
     private class CanonEosPtpStrategy : BrandPtpStrategy {
         private var evfConfigured = false
+        private var useLegacyEvfParam = false
+        private var evfNotReadyCount = 0
         private var powerShotViewfinderOn = false
         private var lastKeepAliveAtMs = 0L
         private var halfPressPrepared = false
 
         override suspend fun prepareSession(t: UsbPtpTransport, deviceInfo: PtpDeviceInfo) {
+            halfPressPrepared = false
+            useLegacyEvfParam = false
+            evfNotReadyCount = 0
             runCatching { t.getData(UsbPtpProtocol.OC_CANON_EOS_SET_REMOTE_MODE, 1) }
             runCatching { t.getData(UsbPtpProtocol.OC_CANON_EOS_SET_EVENT_MODE, 1) }
+            // Drain initial Canon event queue before enabling EVF (required on DIGIC 4 e.g. 550D).
+            drainEosEvents(t)
             enableEosLiveViewProps(t)
             evfConfigured = true
         }
@@ -942,33 +949,59 @@ class UsbPtpCameraManager(
         override suspend fun prepareShot(t: UsbPtpTransport, deviceInfo: PtpDeviceInfo) {
             if (halfPressPrepared) return
             if (UsbPtpProtocol.OC_CANON_EOS_REMOTE_RELEASE_ON in deviceInfo.supportedOps) {
-                val half = t.getData(UsbPtpProtocol.OC_CANON_EOS_REMOTE_RELEASE_ON, 1, 0)
-                if (half.responseCode == UsbPtpProtocol.RC_OK) {
+                val half = runCatching {
+                    t.getData(UsbPtpProtocol.OC_CANON_EOS_REMOTE_RELEASE_ON, 1, 0)
+                }.getOrNull()
+                if (half?.responseCode == UsbPtpProtocol.RC_OK) {
                     halfPressPrepared = true
                 }
             }
         }
 
         override suspend fun fetchLiveViewJpeg(t: UsbPtpTransport, deviceInfo: PtpDeviceInfo): ByteArray? {
+            // Avoid polling EVF while half-press autofocus is locked right before shutter release.
+            if (halfPressPrepared) return null
+
             if (UsbPtpProtocol.OC_CANON_EOS_GET_VIEWFINDER_DATA in deviceInfo.supportedOps ||
                 deviceInfo.supportedOps.isEmpty()
             ) {
                 keepAliveIfNeeded(t)
                 // Drain EOS event buffer gently before fetching LV frames.
-                runCatching { t.getData(UsbPtpProtocol.OC_CANON_EOS_GET_EVENT, timeoutMs = 1000) }
-                val res = t.getData(
-                    UsbPtpProtocol.OC_CANON_EOS_GET_VIEWFINDER_DATA,
-                    0x00200000,
-                    0,
-                    0,
-                    timeoutMs = 1500
-                )
+                runCatching { t.getData(UsbPtpProtocol.OC_CANON_EOS_GET_EVENT, timeoutMs = 1200) }
+                val res = if (useLegacyEvfParam) {
+                    t.getData(
+                        UsbPtpProtocol.OC_CANON_EOS_GET_VIEWFINDER_DATA,
+                        0x00100000,
+                        timeoutMs = 1500
+                    )
+                } else {
+                    t.getData(
+                        UsbPtpProtocol.OC_CANON_EOS_GET_VIEWFINDER_DATA,
+                        0x00200000,
+                        0,
+                        0,
+                        timeoutMs = 1500
+                    )
+                }
                 if (res.responseCode == UsbPtpProtocol.RC_OK && res.data != null) {
+                    evfNotReadyCount = 0
                     return UsbPtpProtocol.extractCanonEosViewFinderJpeg(res.data)
+                }
+                if (!useLegacyEvfParam && (
+                        res.responseCode == UsbPtpProtocol.RC_PARAMETER_NOT_SUPPORTED ||
+                            res.responseCode == UsbPtpProtocol.RC_OPERATION_NOT_SUPPORTED
+                        )
+                ) {
+                    useLegacyEvfParam = true
+                    return null
                 }
                 if (res.responseCode == UsbPtpProtocol.RC_CANON_EOS_NOT_READY ||
                     res.responseCode == UsbPtpProtocol.RC_DEVICE_BUSY
                 ) {
+                    evfNotReadyCount++
+                    if (!useLegacyEvfParam && evfNotReadyCount >= 4) {
+                        useLegacyEvfParam = true
+                    }
                     if (!evfConfigured) {
                         enableEosLiveViewProps(t)
                         evfConfigured = true
@@ -1030,9 +1063,18 @@ class UsbPtpCameraManager(
                 }
 
                 UsbPtpProtocol.OC_CANON_EOS_REMOTE_RELEASE in deviceInfo.supportedOps -> {
-                    val rel = t.getData(UsbPtpProtocol.OC_CANON_EOS_REMOTE_RELEASE)
-                    check(rel.responseCode == UsbPtpProtocol.RC_OK) {
-                        "Canon EOS RemoteRelease failed: 0x${rel.responseCode.toString(16)}"
+                    var relRc = 0
+                    for (attempt in 0 until 5) {
+                        val rel = t.getData(
+                            UsbPtpProtocol.OC_CANON_EOS_REMOTE_RELEASE,
+                            timeoutMs = 8000
+                        )
+                        relRc = rel.responseCode
+                        if (relRc != UsbPtpProtocol.RC_DEVICE_BUSY) break
+                        delay(150)
+                    }
+                    check(relRc == UsbPtpProtocol.RC_OK) {
+                        "Canon EOS RemoteRelease failed: 0x${relRc.toString(16)}"
                     }
                 }
 
@@ -1047,9 +1089,24 @@ class UsbPtpCameraManager(
 
             val deadline = System.currentTimeMillis() + CAPTURE_IMAGE_WAIT_MS
             var candidateEvent: CanonEosEvent? = null
+            var lastEventError: Throwable? = null
+            var consecutiveEventErrors = 0
             while (System.currentTimeMillis() < deadline && candidateEvent == null) {
-                val evRes = t.getData(UsbPtpProtocol.OC_CANON_EOS_GET_EVENT, timeoutMs = 2000)
-                val evBytes = evRes.data
+                val evResult = runCatching {
+                    t.getData(UsbPtpProtocol.OC_CANON_EOS_GET_EVENT, timeoutMs = 3500)
+                }
+                if (evResult.isFailure) {
+                    lastEventError = evResult.exceptionOrNull()
+                    consecutiveEventErrors++
+                    t.clearPendingAndResetEndpoints()
+                    if (consecutiveEventErrors >= 4) {
+                        throw (lastEventError ?: IllegalStateException("Canon EOS GetEvent failed"))
+                    }
+                    delay(150)
+                    continue
+                }
+                consecutiveEventErrors = 0
+                val evBytes = evResult.getOrNull()?.data
                 if (evBytes != null) {
                     val parsed = UsbPtpProtocol.parseCanonEosEvents(evBytes)
                         .filter { it.handle != null && it.objectFormat != UsbPtpProtocol.OFC_ASSOCIATION }
@@ -1058,6 +1115,15 @@ class UsbPtpCameraManager(
                             it.objectFormat == UsbPtpProtocol.OFC_JFIF
                     } ?: parsed.firstOrNull()
                     if (candidateEvent != null) break
+                }
+                val intEv = t.pollInterruptEvent()
+                if (intEv?.code == UsbPtpProtocol.EC_OBJECT_ADDED && !t.isFolderObject(intEv.param1)) {
+                    candidateEvent = CanonEosEvent(
+                        code = intEv.code,
+                        handle = intEv.param1,
+                        objectFormat = UsbPtpProtocol.OFC_EXIF_JPEG
+                    )
+                    break
                 }
                 keepAliveIfNeeded(t)
                 delay(70)
@@ -1098,9 +1164,15 @@ class UsbPtpCameraManager(
             }
         }
 
-        private fun drainEosEvents(t: UsbPtpTransport) {
+        private suspend fun drainEosEvents(t: UsbPtpTransport) {
             repeat(5) {
-                val res = t.getData(UsbPtpProtocol.OC_CANON_EOS_GET_EVENT, timeoutMs = 1000)
+                val res = runCatching {
+                    t.getData(UsbPtpProtocol.OC_CANON_EOS_GET_EVENT, timeoutMs = 2500)
+                }.getOrElse {
+                    t.clearPendingAndResetEndpoints()
+                    delay(80)
+                    return
+                }
                 val data = res.data ?: return
                 if (data.size <= 16) return
             }

@@ -60,8 +60,12 @@ internal class UsbPtpTransport(
 
     private fun bulkOutWithRetry(packet: ByteArray, timeoutMs: Int): Int {
         var sent = connection.bulkTransfer(bulkOut, packet, packet.size, timeoutMs)
-        if (sent < 0) {
+        repeat(2) {
+            if (sent == packet.size) return sent
             clearEndpointHalt(bulkOut)
+            clearEndpointHalt(bulkIn)
+            rxStream.clear()
+            runCatching { Thread.sleep(60) }
             sent = connection.bulkTransfer(bulkOut, packet, packet.size, timeoutMs)
         }
         return sent
