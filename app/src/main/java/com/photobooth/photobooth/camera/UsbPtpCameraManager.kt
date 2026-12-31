@@ -55,6 +55,7 @@ class UsbPtpCameraManager(
         suspend fun prepareShot(t: UsbPtpTransport, deviceInfo: PtpDeviceInfo) = Unit
         suspend fun fetchLiveViewJpeg(t: UsbPtpTransport, deviceInfo: PtpDeviceInfo): ByteArray?
         suspend fun captureAndDownloadJpeg(t: UsbPtpTransport, deviceInfo: PtpDeviceInfo): ByteArray
+        suspend fun closeSession(t: UsbPtpTransport) = Unit
     }
 
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -257,6 +258,7 @@ class UsbPtpCameraManager(
         unregisterDetachReceiver()
 
         val active = transport
+        val strategyToClose = activeStrategy
         transport = null
         if (active != null) {
             val prevClose = pendingCloseJob
@@ -265,6 +267,7 @@ class UsbPtpCameraManager(
                 runCatching { prevClose?.join() }
                 runCatching { previousJob?.join() }
                 usbMutex.withLock {
+                    runCatching { strategyToClose.closeSession(active) }
                     active.closeSession()
                 }
                 previousScope?.cancel()
@@ -938,12 +941,30 @@ class UsbPtpCameraManager(
             halfPressPrepared = false
             useLegacyEvfParam = false
             evfNotReadyCount = 0
+            // Clear any stale Canon remote/event lock left from an earlier interrupted session (prevents stuck BUSY).
+            runCatching { t.getData(UsbPtpProtocol.OC_CANON_EOS_SET_EVENT_MODE, 0, timeoutMs = 1000) }
+            runCatching { t.getData(UsbPtpProtocol.OC_CANON_EOS_SET_REMOTE_MODE, 0, timeoutMs = 1000) }
+            delay(80)
             runCatching { t.getData(UsbPtpProtocol.OC_CANON_EOS_SET_REMOTE_MODE, 1) }
             runCatching { t.getData(UsbPtpProtocol.OC_CANON_EOS_SET_EVENT_MODE, 1) }
             // Drain initial Canon event queue before enabling EVF (required on DIGIC 4 e.g. 550D).
             drainEosEvents(t)
             enableEosLiveViewProps(t)
             evfConfigured = true
+        }
+
+        override suspend fun closeSession(t: UsbPtpTransport) {
+            runCatching { t.getData(UsbPtpProtocol.OC_CANON_EOS_REMOTE_RELEASE_OFF, 2, timeoutMs = 600) }
+            runCatching { t.getData(UsbPtpProtocol.OC_CANON_EOS_REMOTE_RELEASE_OFF, 1, timeoutMs = 600) }
+            runCatching {
+                t.sendData(
+                    UsbPtpProtocol.OC_CANON_EOS_SET_DEVICE_PROP_VALUE_EX,
+                    UsbPtpProtocol.buildCanonEosSetPropPayload(UsbPtpProtocol.DPC_CANON_EOS_EVF_OUTPUT_DEVICE, 1),
+                    timeoutMs = 800
+                )
+            }
+            runCatching { t.getData(UsbPtpProtocol.OC_CANON_EOS_SET_EVENT_MODE, 0, timeoutMs = 800) }
+            runCatching { t.getData(UsbPtpProtocol.OC_CANON_EOS_SET_REMOTE_MODE, 0, timeoutMs = 800) }
         }
 
         override suspend fun prepareShot(t: UsbPtpTransport, deviceInfo: PtpDeviceInfo) {
